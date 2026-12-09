@@ -190,7 +190,7 @@ def commit_or_rollback(db: Session):
 # =========================================================
 
 class Conversation(Base):
-    __tablename__ = "conversations"
+    __tablename__ = "replay_conversations"
 
     id = Column(
         Integer,
@@ -226,7 +226,7 @@ class Conversation(Base):
 
 
 class Message(Base):
-    __tablename__ = "messages"
+    __tablename__ = "replay_messages"
 
     id = Column(
         Integer,
