@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gemini Response Recorder</title>
+  <style>
+    :root { color-scheme: dark; --bg:#0b1020; --panel:#141c30; --line:#293650; --muted:#9aa9c2; --accent:#8b9cff; }
+    * { box-sizing:border-box } body { margin:0; background:var(--bg); color:#edf2ff; font:15px system-ui, sans-serif; }
+    main { max-width:1000px; margin:36px auto; padding:0 18px; }
+    h1 { margin-bottom:5px } .muted { color:var(--muted) } .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin:22px 0; }
+    .card, section { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; }
+    .number { font-size:27px; font-weight:700; margin-top:6px } textarea,input,select { width:100%; padding:11px; color:#edf2ff; background:#0d1527; border:1px solid var(--line); border-radius:9px; }
+    textarea { min-height:100px; resize:vertical } button { background:var(--accent); color:#0b1020; border:0; padding:10px 16px; border-radius:9px; font-weight:700; cursor:pointer; margin-top:10px; }
+    button.secondary { background:#293650; color:#edf2ff } .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .item { border-top:1px solid var(--line); padding:14px 0; overflow-wrap:anywhere } pre { white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.5 system-ui; }
+    .pill { color:#b7c3ff; font-size:12px } #status { margin:10px 0; color:#a9c4ff } @media(max-width:600px){.row{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<main>
+  <h1>Gemini Response Recorder</h1>
+  <div class="muted">Generate responses, persist them in PostgreSQL, and replay history by its original timestamps.</div>
+  <div class="grid">
+    <div class="card"><div class="muted">Total requests</div><div class="number" id="total">—</div></div>
+    <div class="card"><div class="muted">Completed</div><div class="number" id="completed">—</div></div>
+    <div class="card"><div class="muted">Failed</div><div class="number" id="failed">—</div></div>
+    <div class="card"><div class="muted">Average latency</div><div class="number" id="latency">—</div></div>
+  </div>
+  <section>
+    <h2>Ask Gemini</h2>
+    <textarea id="prompt" placeholder="Ask a question..."></textarea>
+    <button onclick="ask()">Generate & record response</button>
+    <div id="status"></div><div id="latest"></div>
+  </section>
+  <section style="margin-top:16px">
+    <h2>History & replay</h2>
+    <div class="row">
+      <label class="muted">From (your local time)<input id="from" type="datetime-local"></label>
+      <label class="muted">To (your local time)<input id="to" type="datetime-local"></label>
+    </div>
+    <div class="row">
+      <label class="muted">Replay speed<select id="speed"><option value="1">1x — original gaps</option><option value="2">2x</option><option value="5">5x</option><option value="100">Instant</option></select></label>
+      <div><button class="secondary" onclick="loadHistory()">Load history</button> <button onclick="replay()">Prepare replay</button> <button class="secondary" onclick="startPlayback()">Start playback</button> <button class="secondary" onclick="stopPlayback()">Stop</button></div>
+    </div>
+    <div class="muted" id="replayNote" style="margin-top:10px"></div>
+    <div id="history"></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let replayItems = []; let playbackToken = 0;
+async function api(url, options={}) {
+  const r = await fetch(url, options); const data = await r.json();
+  if (!r.ok) throw new Error(data.detail || "Request failed"); return data;
+}
+function queryRange(path) {
+  const f=$("from").value, t=$("to").value;
+  const p=new URLSearchParams();
+  if(f) p.set("from",new Date(f).toISOString());
+  if(t) p.set("to",new Date(t).toISOString());
+  return path+"?"+p.toString();
+}
+async function stats(){
+  try { const s=await api("/api/stats"); $("total").textContent=s.total_requests; $("completed").textContent=s.completed;
+    $("failed").textContent=s.failed; $("latency").textContent=s.average_latency_ms==null?"—":s.average_latency_ms+" ms"; }
+  catch(e){ $("status").textContent=e.message; }
+}
+async function ask(){
+  $("status").textContent="Generating…"; $("latest").innerHTML="";
+  try { const x=await api("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:$("prompt").value})});
+    $("status").textContent=`Saved as record #${x.id} · ${x.latency_ms} ms · ${x.requested_at}`;
+    $("latest").innerHTML=`<div class="item"><div class="pill">${x.model} · ${x.status}</div><h3>Response</h3><pre></pre></div>`;
+    $("latest").querySelector("pre").textContent=x.response || ""; await stats(); await loadHistory();
+  } catch(e){ $("status").textContent=e.message; await stats(); }
+}
+function render(items){
+  $("history").innerHTML="";
+  if(!items.length){ $("history").textContent="No records found for this range."; return; }
+  for(const x of items){
+    const d=document.createElement("div"); d.className="item";
+    const meta=document.createElement("div"); meta.className="pill";
+    meta.textContent=`#${x.id} · ${x.status} · ${x.model} · ${x.requested_at} · ${x.latency_ms ?? "—"} ms`;
+    const q=document.createElement("pre"); q.textContent="PROMPT\n"+x.prompt;
+    const a=document.createElement("pre"); a.textContent="RESPONSE\n"+(x.response || x.error_message || "(no response)");
+    d.append(meta,q,a); $("history").append(d);
+  }
+}
+async function loadHistory(){
+  try { const x=await api(queryRange("/api/history")+"&limit=200"); render(x.items); }
+  catch(e){ $("history").textContent=e.message; }
+}
+function stopPlayback(){ playbackToken++; $("replayNote").textContent="Playback stopped."; }
+function wait(ms){ return new Promise(resolve=>setTimeout(resolve,ms)); }
+async function startPlayback(){
+  if(!replayItems.length){ $("replayNote").textContent="Prepare a replay range first."; return; }
+  const token=++playbackToken;
+  $("replayNote").textContent="Playback started…";
+  for(let i=0;i<replayItems.length;i++){
+    const item=replayItems[i];
+    if(token!==playbackToken) return;
+    const delay=Math.min(item.replay_delay_seconds*1000, 24*60*60*1000);
+    if(delay>0){ $("replayNote").textContent=`Waiting ${item.replay_delay_seconds}s for record ${i+1}/${replayItems.length}…`; await wait(delay); }
+    if(token!==playbackToken) return;
+    $("latest").innerHTML=`<div class="item"><div class="pill">REPLAY · ${i+1}/${replayItems.length} · ${item.requested_at} · ${item.model}</div><h3>Prompt</h3><pre></pre><h3>Stored response</h3><pre></pre></div>`;
+    const blocks=$("latest").querySelectorAll("pre");
+    blocks[0].textContent=item.prompt; blocks[1].textContent=item.response || item.error_message || "(no response stored)";
+  }
+  if(token===playbackToken) $("replayNote").textContent=`Playback complete. Replayed ${replayItems.length} stored records.`;
+}
+async function replay(){
+  if(!$("from").value || !$("to").value){ $("replayNote").textContent="Choose both a From and To date/time first."; return; }
+  try {
+    const p=new URLSearchParams({from:new Date($("from").value).toISOString(),to:new Date($("to").value).toISOString(),speed:$("speed").value});
+    const x=await api("/api/replay?"+p.toString()); replayItems=x.items; render(x.items);
+    $("replayNote").textContent=`Replay prepared: ${x.count} records in chronological order. Original gaps are divided by ${x.speed}x. Press Start playback to display each saved response at its replay time. No Gemini calls are made.`;
+    document.querySelectorAll("#history .item").forEach((el,i)=>{
+      const meta=el.querySelector(".pill"); if(meta && x.items[i]) meta.textContent += ` · replay delay ${x.items[i].replay_delay_seconds}s`;
+    });
+  } catch(e){ $("replayNote").textContent=e.message; }
+}
+(function init(){
+  const now=new Date(), earlier=new Date(now.getTime()-24*60*60*1000);
+  const local=v=>new Date(v.getTime()-v.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  $("to").value=local(now); $("from").value=local(earlier); stats(); loadHistory();
+})();
+</script>
+</body>
+</html>
