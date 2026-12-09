@@ -1,225 +1,920 @@
+
 import os
 import time
-import uuid
-from datetime import datetime, timezone
+import secrets
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, StreamingResponse
+import jwt
+import google.generativeai as genai
+
+from fastapi import (
+    FastAPI,
+    Depends,
+    HTTPException,
+    status,
+    Query,
+)
+from fastapi.responses import FileResponse
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.staticfiles import StaticFiles
+
 from pydantic import BaseModel, Field
-from sqlalchemy import DateTime, Integer, String, Text, create_engine, select, func
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
-from google import genai
+
+from sqlalchemy import (
+    create_engine,
+    Column,
+    Integer,
+    String,
+    Text,
+    DateTime,
+    ForeignKey,
+    Index,
+)
+from sqlalchemy.orm import (
+    declarative_base,
+    sessionmaker,
+    relationship,
+    Session,
+)
 
 
-APP_NAME = "Gemini Response Recorder & Replay"
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./local.db")
+# =========================================================
+# 1. CONFIGURATION
+# =========================================================
+
+BASE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BASE_DIR / "static"
+
+APP_ACCESS_PASSWORD = os.getenv("APP_ACCESS_PASSWORD", "")
+JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "")
+JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
+ACCESS_TOKEN_EXPIRE_MINUTES = int(
+    os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "120")
+)
+
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./app.db")
+
+if not APP_ACCESS_PASSWORD:
+    raise RuntimeError("APP_ACCESS_PASSWORD is not configured.")
+
+if len(JWT_SECRET_KEY) < 32:
+    raise RuntimeError(
+        "JWT_SECRET_KEY must contain at least 32 characters."
+    )
+
 if DATABASE_URL.startswith("postgres://"):
-    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+psycopg://", 1)
-elif DATABASE_URL.startswith("postgresql://") and "+psycopg" not in DATABASE_URL:
-    DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1)
+    DATABASE_URL = DATABASE_URL.replace(
+        "postgres://",
+        "postgresql+psycopg://",
+        1,
+    )
+elif DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = DATABASE_URL.replace(
+        "postgresql://",
+        "postgresql+psycopg://",
+        1,
+    )
 
-connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
-engine = create_engine(DATABASE_URL, pool_pre_ping=True, connect_args=connect_args)
-SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+# =========================================================
+# 2. DATABASE CONFIGURATION
+# =========================================================
+
+connect_args = {}
+
+if DATABASE_URL.startswith("sqlite"):
+    connect_args = {"check_same_thread": False}
+
+engine = create_engine(
+    DATABASE_URL,
+    connect_args=connect_args,
+    pool_pre_ping=True,
+)
+
+SessionLocal = sessionmaker(
+    bind=engine,
+    autocommit=False,
+    autoflush=False,
+)
+
+Base = declarative_base()
 
 
-class Base(DeclarativeBase):
-    pass
-
-
-class Interaction(Base):
-    __tablename__ = "interactions"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    request_id: Mapped[str] = mapped_column(String(36), unique=True, index=True)
-    prompt: Mapped[str] = mapped_column(Text)
-    response: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    model: Mapped[str] = mapped_column(String(120))
-    status: Mapped[str] = mapped_column(String(30), default="processing")
-    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
-    responded_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    latency_ms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-
-
-Base.metadata.create_all(bind=engine)
-
-app = FastAPI(title=APP_NAME, version="1.0.0", description="Generate, persist, search and replay Gemini responses.")
-app.mount("/static", StaticFiles(directory="static"), name="static")
-
-
-class ChatRequest(BaseModel):
-    prompt: str = Field(min_length=1, max_length=20000)
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
 
 
 def utc_now():
     return datetime.now(timezone.utc)
 
 
-def serialize(row: Interaction):
+# =========================================================
+# 3. DATABASE MODELS
+# =========================================================
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    title = Column(
+        String(250),
+        default="New Conversation",
+        nullable=False,
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False,
+    )
+
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=utc_now,
+        onupdate=utc_now,
+        nullable=False,
+    )
+
+    messages = relationship(
+        "Message",
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+        order_by="Message.id",
+    )
+
+
+class Message(Base):
+    __tablename__ = "messages"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    conversation_id = Column(
+        Integer,
+        ForeignKey("conversations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    role = Column(String(20), nullable=False)
+
+    content = Column(Text, nullable=False)
+
+    model = Column(String(100), nullable=True)
+
+    status = Column(
+        String(30),
+        default="success",
+        nullable=False,
+    )
+
+    error_message = Column(Text, nullable=True)
+
+    created_at = Column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False,
+        index=True,
+    )
+
+    latency_ms = Column(Integer, nullable=True)
+
+    conversation = relationship(
+        "Conversation",
+        back_populates="messages",
+    )
+
+
+Index(
+    "idx_messages_conversation_created",
+    Message.conversation_id,
+    Message.created_at,
+    Message.id,
+)
+
+Base.metadata.create_all(bind=engine)
+
+
+# =========================================================
+# 4. FASTAPI APPLICATION
+# =========================================================
+
+app = FastAPI(
+    title="Gemini Response Replay API",
+    description="Personal Gemini AI application with JWT authentication and response replay.",
+    version="2.0.0",
+)
+
+app.mount(
+    "/static",
+    StaticFiles(directory=str(STATIC_DIR)),
+    name="static",
+)
+
+security = HTTPBearer(auto_error=False)
+
+
+# =========================================================
+# 5. REQUEST SCHEMAS
+# =========================================================
+
+class LoginRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=512)
+
+
+class ChatRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=20000)
+    conversation_id: Optional[int] = None
+
+
+class ConversationCreate(BaseModel):
+    title: str = Field(
+        default="New Conversation",
+        max_length=250,
+    )
+
+
+# =========================================================
+# 6. JWT AUTHENTICATION
+# =========================================================
+
+def create_access_token():
+
+    now = utc_now()
+
+    payload = {
+        "sub": "personal-app-user",
+        "iat": now,
+        "exp": now + timedelta(
+            minutes=ACCESS_TOKEN_EXPIRE_MINUTES
+        ),
+    }
+
+    token = jwt.encode(
+        payload,
+        JWT_SECRET_KEY,
+        algorithm=JWT_ALGORITHM,
+    )
+
+    return token
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required.",
+        )
+
+    token = credentials.credentials
+
+    try:
+        payload = jwt.decode(
+            token,
+            JWT_SECRET_KEY,
+            algorithms=[JWT_ALGORITHM],
+            options={
+                "require": ["exp", "iat", "sub"],
+            },
+        )
+
+        if payload.get("sub") != "personal-app-user":
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid authentication token.",
+            )
+
+        return payload
+
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(
+            status_code=401,
+            detail="Session expired. Please log in again.",
+        )
+
+    except jwt.InvalidTokenError:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid authentication token.",
+        )
+
+
+# =========================================================
+# 7. PASSWORD LOGIN
+# =========================================================
+
+@app.post("/api/auth/login")
+def login(data: LoginRequest):
+
+    valid_password = secrets.compare_digest(
+        data.password.encode("utf-8"),
+        APP_ACCESS_PASSWORD.encode("utf-8"),
+    )
+
+    if not valid_password:
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect password.",
+        )
+
+    token = create_access_token()
+
     return {
-        "id": row.id,
-        "request_id": row.request_id,
-        "prompt": row.prompt,
-        "response": row.response,
-        "model": row.model,
-        "status": row.status,
-        "error_message": row.error_message,
-        "requested_at": row.requested_at.isoformat() if row.requested_at else None,
-        "responded_at": row.responded_at.isoformat() if row.responded_at else None,
-        "latency_ms": row.latency_ms,
+        "success": True,
+        "access_token": token,
+        "token_type": "bearer",
+        "expires_in_minutes": ACCESS_TOKEN_EXPIRE_MINUTES,
     }
 
 
-def get_model():
-    return os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+@app.get("/api/auth/me")
+def verify_session(
+    user=Depends(get_current_user),
+):
+    return {
+        "authenticated": True,
+        "user": user["sub"],
+    }
 
 
-@app.get("/", include_in_schema=False)
-def dashboard():
-    return FileResponse("static/index.html")
+# =========================================================
+# 8. GEMINI CONFIGURATION
+# =========================================================
+
+def generate_gemini_response(prompt: str):
+
+    if not GEMINI_API_KEY:
+        raise RuntimeError("GEMINI_API_KEY is not configured.")
+
+    genai.configure(api_key=GEMINI_API_KEY)
+
+    model = genai.GenerativeModel(
+        model_name=GEMINI_MODEL,
+    )
+
+    response = model.generate_content(prompt)
+
+    response_text = getattr(response, "text", None)
+
+    if not response_text:
+        raise RuntimeError(
+            "Gemini returned an empty response."
+        )
+
+    return response_text
 
 
-@app.get("/health")
-def health():
+@app.get("/api/models")
+def get_available_models(
+    user=Depends(get_current_user),
+):
+
+    if not GEMINI_API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="Gemini API key is not configured.",
+        )
+
     try:
-        with engine.connect() as conn:
-            conn.execute(select(1))
-        return {"status": "ok", "database": "connected", "model": get_model()}
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"Database unavailable: {str(exc)}")
+        genai.configure(api_key=GEMINI_API_KEY)
 
+        models = []
+
+        for model in genai.list_models():
+
+            methods = getattr(
+                model,
+                "supported_generation_methods",
+                [],
+            )
+
+            if "generateContent" in methods:
+                models.append({
+                    "name": model.name,
+                    "display_name": getattr(
+                        model,
+                        "display_name",
+                        model.name,
+                    ),
+                })
+
+        return {
+            "configured_model": GEMINI_MODEL,
+            "available_models": models,
+        }
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Unable to retrieve Gemini models: {str(exc)}",
+        )
+
+
+# =========================================================
+# 9. CONVERSATION MANAGEMENT
+# =========================================================
+
+@app.post("/api/conversations")
+def create_conversation(
+    data: ConversationCreate,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+
+    conversation = Conversation(
+        title=data.title,
+    )
+
+    db.add(conversation)
+    db.commit()
+    db.refresh(conversation)
+
+    return {
+        "id": conversation.id,
+        "title": conversation.title,
+        "created_at": conversation.created_at,
+    }
+
+
+@app.get("/api/conversations")
+def list_conversations(
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+
+    conversations = (
+        db.query(Conversation)
+        .order_by(Conversation.updated_at.desc())
+        .all()
+    )
+
+    return [
+        {
+            "id": item.id,
+            "title": item.title,
+            "created_at": item.created_at,
+            "updated_at": item.updated_at,
+            "message_count": len(item.messages),
+        }
+        for item in conversations
+    ]
+
+
+@app.delete("/api/conversations/{conversation_id}")
+def delete_conversation(
+    conversation_id: int,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+
+    conversation = db.query(Conversation).filter(
+        Conversation.id == conversation_id
+    ).first()
+
+    if not conversation:
+        raise HTTPException(
+            status_code=404,
+            detail="Conversation not found.",
+        )
+
+    db.delete(conversation)
+    db.commit()
+
+    return {
+        "success": True,
+        "message": "Conversation deleted.",
+    }
+
+
+# =========================================================
+# 10. CHAT AND RESPONSE LOGGING
+# =========================================================
 
 @app.post("/api/chat")
-def chat(payload: ChatRequest):
-    api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
-    if not api_key:
-        raise HTTPException(status_code=503, detail="Set GEMINI_API_KEY in the environment.")
+def chat(
+    data: ChatRequest,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
 
-    request_id = str(uuid.uuid4())
-    requested_at = utc_now()
-    model = get_model()
-    started = time.perf_counter()
+    # Find or create conversation
 
-    with SessionLocal() as db:
-        row = Interaction(
-            request_id=request_id,
-            prompt=payload.prompt,
-            model=model,
-            status="processing",
-            requested_at=requested_at,
+    if data.conversation_id:
+
+        conversation = db.query(Conversation).filter(
+            Conversation.id == data.conversation_id
+        ).first()
+
+        if not conversation:
+            raise HTTPException(
+                status_code=404,
+                detail="Conversation not found.",
+            )
+
+    else:
+
+        conversation = Conversation(
+            title=data.prompt[:60],
         )
-        db.add(row)
-        db.commit()
-        db.refresh(row)
 
-        try:
-            client = genai.Client(api_key=api_key)
-            result = client.models.generate_content(model=model, contents=payload.prompt)
-            answer = result.text or ""
-            responded_at = utc_now()
-            row.response = answer
-            row.status = "completed"
-            row.responded_at = responded_at
-            row.latency_ms = int((time.perf_counter() - started) * 1000)
-            db.commit()
-            db.refresh(row)
-            return serialize(row)
-        except Exception as exc:
-            row.status = "failed"
-            row.error_message = str(exc)[:4000]
-            row.responded_at = utc_now()
-            row.latency_ms = int((time.perf_counter() - started) * 1000)
-            db.commit()
-            raise HTTPException(status_code=502, detail=f"Gemini request failed. Recorded request_id={request_id}. Error: {str(exc)}")
+        db.add(conversation)
+        db.commit()
+        db.refresh(conversation)
+
+    # Store user's prompt
+
+    user_message = Message(
+        conversation_id=conversation.id,
+        role="user",
+        content=data.prompt,
+        status="success",
+        model=GEMINI_MODEL,
+    )
+
+    db.add(user_message)
+    db.commit()
+
+    # Build context from earlier messages
+
+    previous_messages = (
+        db.query(Message)
+        .filter(
+            Message.conversation_id == conversation.id,
+            Message.id != user_message.id,
+            Message.status == "success",
+        )
+        .order_by(Message.id.asc())
+        .limit(30)
+        .all()
+    )
+
+    context_parts = []
+
+    for message in previous_messages:
+        context_parts.append(
+            f"{message.role.upper()}: {message.content}"
+        )
+
+    context = "\n\n".join(context_parts)
+
+    full_prompt = (
+        "You are a helpful AI assistant. "
+        "Continue the conversation naturally.\n\n"
+        f"{context}\n\n"
+        f"USER: {data.prompt}\n\n"
+        "ASSISTANT:"
+    )
+
+    # Generate Gemini response and record its timing
+
+    start_time = time.perf_counter()
+    request_time = utc_now()
+
+    try:
+
+        answer = generate_gemini_response(full_prompt)
+
+        latency = int(
+            (time.perf_counter() - start_time) * 1000
+        )
+
+        response_time = utc_now()
+
+        assistant_message = Message(
+            conversation_id=conversation.id,
+            role="assistant",
+            content=answer,
+            model=GEMINI_MODEL,
+            status="success",
+            created_at=response_time,
+            latency_ms=latency,
+        )
+
+        db.add(assistant_message)
+
+        conversation.updated_at = response_time
+
+        db.commit()
+        db.refresh(assistant_message)
+
+        return {
+            "success": True,
+            "conversation_id": conversation.id,
+            "message_id": assistant_message.id,
+            "prompt": data.prompt,
+            "response": answer,
+            "model": GEMINI_MODEL,
+            "status": "success",
+            "latency_ms": latency,
+            "created_at": response_time,
+        }
+
+    except Exception as exc:
+
+        latency = int(
+            (time.perf_counter() - start_time) * 1000
+        )
+
+        error_message = str(exc)
+
+        failed_message = Message(
+            conversation_id=conversation.id,
+            role="assistant",
+            content="",
+            model=GEMINI_MODEL,
+            status="failed",
+            error_message=error_message,
+            latency_ms=latency,
+            created_at=utc_now(),
+        )
+
+        db.add(failed_message)
+        db.commit()
+
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "message": "Gemini request failed.",
+                "error": error_message,
+                "conversation_id": conversation.id,
+            },
+        )
+
+
+# =========================================================
+# 11. MESSAGE HISTORY
+# =========================================================
+
+@app.get("/api/conversations/{conversation_id}/messages")
+def get_messages(
+    conversation_id: int,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+
+    conversation = db.query(Conversation).filter(
+        Conversation.id == conversation_id
+    ).first()
+
+    if not conversation:
+        raise HTTPException(
+            status_code=404,
+            detail="Conversation not found.",
+        )
+
+    messages = (
+        db.query(Message)
+        .filter(Message.conversation_id == conversation_id)
+        .order_by(Message.created_at.asc(), Message.id.asc())
+        .all()
+    )
+
+    return [
+        {
+            "id": message.id,
+            "role": message.role,
+            "content": message.content,
+            "model": message.model,
+            "status": message.status,
+            "error_message": message.error_message,
+            "latency_ms": message.latency_ms,
+            "created_at": message.created_at,
+        }
+        for message in messages
+    ]
 
 
 @app.get("/api/history")
-def history(
-    from_time: Optional[datetime] = Query(default=None, alias="from"),
-    to_time: Optional[datetime] = Query(default=None, alias="to"),
-    limit: int = Query(default=100, ge=1, le=500),
+def search_history(
+    start_date: Optional[datetime] = Query(None),
+    end_date: Optional[datetime] = Query(None),
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
 ):
-    with SessionLocal() as db:
-        stmt = select(Interaction)
-        if from_time:
-            stmt = stmt.where(Interaction.requested_at >= from_time)
-        if to_time:
-            stmt = stmt.where(Interaction.requested_at <= to_time)
-        stmt = stmt.order_by(Interaction.requested_at.desc()).limit(limit)
-        return {"items": [serialize(x) for x in db.scalars(stmt).all()], "limit": limit}
+
+    query = db.query(Message)
+
+    if start_date:
+        query = query.filter(
+            Message.created_at >= start_date
+        )
+
+    if end_date:
+        query = query.filter(
+            Message.created_at <= end_date
+        )
+
+    messages = (
+        query.order_by(
+            Message.created_at.desc(),
+            Message.id.desc(),
+        )
+        .limit(500)
+        .all()
+    )
+
+    return [
+        {
+            "id": item.id,
+            "conversation_id": item.conversation_id,
+            "role": item.role,
+            "content": item.content,
+            "status": item.status,
+            "model": item.model,
+            "latency_ms": item.latency_ms,
+            "created_at": item.created_at,
+        }
+        for item in messages
+    ]
 
 
-@app.get("/api/interactions/{interaction_id}")
-def get_interaction(interaction_id: int):
-    with SessionLocal() as db:
-        row = db.get(Interaction, interaction_id)
-        if not row:
-            raise HTTPException(status_code=404, detail="Interaction not found")
-        return serialize(row)
+# =========================================================
+# 12. CHRONOLOGICAL REPLAY
+# =========================================================
 
-
-@app.get("/api/replay")
-def replay(
-    from_time: datetime = Query(alias="from"),
-    to_time: datetime = Query(alias="to"),
-    speed: float = Query(default=1.0, gt=0, le=100),
+@app.get("/api/replay/{conversation_id}")
+def prepare_replay(
+    conversation_id: int,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
 ):
-    """Return completed/failed records in original chronological order.
-    replay_delay_seconds is the original gap between requests divided by speed.
-    No Gemini call is made during replay.
-    """
-    if from_time > to_time:
-        raise HTTPException(status_code=400, detail="'from' must be earlier than 'to'.")
-    with SessionLocal() as db:
-        stmt = (
-            select(Interaction)
-            .where(Interaction.requested_at >= from_time, Interaction.requested_at <= to_time)
-            .order_by(Interaction.requested_at.asc(), Interaction.id.asc())
-        )
-        rows = db.scalars(stmt).all()
 
-    output = []
-    previous = None
-    for row in rows:
-        original_gap = 0.0 if previous is None else max(
-            0.0, (row.requested_at - previous).total_seconds()
+    conversation = db.query(Conversation).filter(
+        Conversation.id == conversation_id
+    ).first()
+
+    if not conversation:
+        raise HTTPException(
+            status_code=404,
+            detail="Conversation not found.",
         )
-        item = serialize(row)
-        item["original_gap_seconds"] = round(original_gap, 3)
-        item["replay_delay_seconds"] = round(original_gap / speed, 3)
-        output.append(item)
-        previous = row.requested_at
+
+    messages = (
+        db.query(Message)
+        .filter(Message.conversation_id == conversation_id)
+        .order_by(
+            Message.created_at.asc(),
+            Message.id.asc(),
+        )
+        .all()
+    )
+
+    replay_messages = []
+
+    previous_time = None
+
+    for message in messages:
+
+        current_time = message.created_at
+
+        if current_time.tzinfo is None:
+            current_time = current_time.replace(
+                tzinfo=timezone.utc
+            )
+
+        if previous_time is None:
+            gap_ms = 0
+        else:
+            gap_ms = max(
+                0,
+                int(
+                    (
+                        current_time - previous_time
+                    ).total_seconds() * 1000
+                ),
+            )
+
+        replay_messages.append({
+            "id": message.id,
+            "role": message.role,
+            "content": message.content,
+            "status": message.status,
+            "error_message": message.error_message,
+            "model": message.model,
+            "latency_ms": message.latency_ms,
+            "created_at": current_time,
+            "gap_ms": gap_ms,
+        })
+
+        previous_time = current_time
 
     return {
-        "from": from_time.isoformat(),
-        "to": to_time.isoformat(),
-        "speed": speed,
-        "count": len(output),
-        "note": "Stored responses are replayed as-is; Gemini is not called.",
-        "items": output,
+        "conversation_id": conversation_id,
+        "total_messages": len(replay_messages),
+        "messages": replay_messages,
     }
 
 
+# =========================================================
+# 13. DASHBOARD STATISTICS
+# =========================================================
+
 @app.get("/api/stats")
-def stats():
-    with SessionLocal() as db:
-        total = db.scalar(select(func.count()).select_from(Interaction)) or 0
-        completed = db.scalar(
-            select(func.count()).select_from(Interaction).where(Interaction.status == "completed")
-        ) or 0
-        failed = db.scalar(
-            select(func.count()).select_from(Interaction).where(Interaction.status == "failed")
-        ) or 0
-        avg_ms = db.scalar(
-            select(func.avg(Interaction.latency_ms)).where(Interaction.latency_ms.is_not(None))
+def dashboard_stats(
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+
+    total_conversations = db.query(
+        Conversation
+    ).count()
+
+    total_messages = db.query(
+        Message
+    ).count()
+
+    successful_responses = db.query(
+        Message
+    ).filter(
+        Message.role == "assistant",
+        Message.status == "success",
+    ).count()
+
+    failed_responses = db.query(
+        Message
+    ).filter(
+        Message.role == "assistant",
+        Message.status == "failed",
+    ).count()
+
+    average_latency = (
+        db.query(Message)
+        .filter(
+            Message.role == "assistant",
+            Message.status == "success",
+            Message.latency_ms.isnot(None),
         )
-        return {
-            "total_requests": total,
-            "completed": completed,
-            "failed": failed,
-            "average_latency_ms": round(float(avg_ms), 2) if avg_ms is not None else None,
-            "model": get_model(),
-        }
+        .with_entities(Message.latency_ms)
+        .all()
+    )
+
+    latency_values = [
+        item[0] for item in average_latency
+    ]
+
+    avg_latency = (
+        round(sum(latency_values) / len(latency_values), 2)
+        if latency_values
+        else 0
+    )
+
+    return {
+        "total_conversations": total_conversations,
+        "total_messages": total_messages,
+        "successful_responses": successful_responses,
+        "failed_responses": failed_responses,
+        "average_response_latency_ms": avg_latency,
+    }
+
+
+# =========================================================
+# 14. HEALTH CHECK
+# =========================================================
+
+@app.get("/api/health")
+def health_check():
+
+    try:
+        with engine.connect() as connection:
+            connection.exec_driver_sql("SELECT 1")
+
+        database_status = "connected"
+
+    except Exception:
+        database_status = "unavailable"
+
+    return {
+        "status": "running",
+        "database": database_status,
+        "gemini_model": GEMINI_MODEL,
+        "timestamp": utc_now(),
+    }
+
+
+# =========================================================
+# 15. FRONTEND
+# =========================================================
+
+@app.get("/")
+def home():
+
+    index_file = STATIC_DIR / "index.html"
+
+    if not index_file.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="Frontend file not found.",
+        )
+
+    return FileResponse(index_file)
