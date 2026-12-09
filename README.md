@@ -1,85 +1,119 @@
-# Gemini Response Recorder & Replay
 
-A small FastAPI demo for Render. It sends prompts to Google Gemini, stores each request/result in PostgreSQL, and lets you query and replay stored interactions in chronological order using their original timestamps.
+# Gemini Response Replay
+
+A personal Gemini AI application with password-based access, JWT authentication, PostgreSQL storage, chat history, and chronological response replay.
 
 ## Features
-- Gemini model and API key configured using environment variables.
-- PostgreSQL persistence (SQLite fallback for local development).
-- Stores prompt, response, model, status, UTC request/response timestamps and latency.
-- Stores failed Gemini calls too, including a shortened error message.
-- Date-range history endpoint.
-- Replay endpoint calculates the original gap between requests and scales it by a playback speed. Replay never calls Gemini.
-- Simple browser dashboard and JSON API.
 
-## Run locally
-Python 3.11+ recommended.
+- Application password login
+- JWT authentication
+- Gemini AI integration
+- Conversation management
+- Persistent PostgreSQL storage
+- Prompt and response logging
+- Response latency tracking
+- Failed request logging
+- Conversation history
+- Chronological response replay
+- Replay speed controls
+- Dashboard statistics
+- Gemini model discovery
 
-```bash
-python -m venv .venv
-# Windows:
-.venv\Scripts\activate
-# macOS/Linux:
-source .venv/bin/activate
+## Local Setup
+
+### 1. Clone the repository
+
+git clone YOUR_REPOSITORY_URL
+cd gemini-response-replay
+
+### 2. Create a virtual environment
+
+python -m venv venv
+
+Activate it:
+
+Windows:
+venv\Scripts\activate
+
+Linux/macOS:
+source venv/bin/activate
+
+### 3. Install dependencies
 
 pip install -r requirements.txt
-copy .env.example .env  # Windows; on macOS/Linux use: cp .env.example .env
-```
 
-Put your real `GEMINI_API_KEY` in `.env`, then load it into your shell or use a dotenv runner. For example, install `python-dotenv` and add `from dotenv import load_dotenv; load_dotenv()` near the top of `main.py`, or export the variables in your terminal.
+### 4. Configure environment variables
 
-```bash
+Copy .env.example to .env.
+
+Set:
+
+APP_ACCESS_PASSWORD
+JWT_SECRET_KEY
+GEMINI_API_KEY
+GEMINI_MODEL
+DATABASE_URL
+
+Generate a JWT secret using:
+
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+
+For local development, SQLite is configured by default.
+
+### 5. Start the server
+
 uvicorn main:app --reload
-```
 
-Open http://127.0.0.1:8000. API docs: http://127.0.0.1:8000/docs
+Open:
 
-## Deploy on Render
-1. Push this folder to a GitHub repository.
-2. In Render, choose **New → Blueprint** and select that repository. Render reads `render.yaml`.
-3. After resources are created, open the web service's Environment page and set `GEMINI_API_KEY`.
-4. Deploy/redeploy, then open the service URL.
+http://127.0.0.1:8000
 
-The Blueprint creates a Render PostgreSQL database and injects its connection string as `DATABASE_URL`. The model defaults to `gemini-2.5-flash`; change `GEMINI_MODEL` in Render Environment to another model available to your API key.
+API documentation:
 
-## API examples
+http://127.0.0.1:8000/docs
 
-Generate and record:
-```bash
-curl -X POST https://YOUR-SERVICE.onrender.com/api/chat \
-  -H "Content-Type: application/json" \
-  -d "{\"prompt\":\"Explain RAG in simple words.\"}"
-```
+## Render Deployment
 
-List latest records:
-```bash
-curl "https://YOUR-SERVICE.onrender.com/api/history?limit=50"
-```
+1. Push the project to GitHub.
+2. Create a new Render Blueprint using render.yaml.
+3. Configure APP_ACCESS_PASSWORD.
+4. Configure JWT_SECRET_KEY with your own generated secret.
+5. Configure GEMINI_API_KEY.
+6. Confirm the PostgreSQL database is connected.
+7. Deploy the application.
 
-Filter history by UTC timestamps:
-```bash
-curl "https://YOUR-SERVICE.onrender.com/api/history?from=2026-12-01T00:00:00Z&to=2026-12-09T23:59:59Z"
-```
+## Gemini Model Selection
 
-Replay a date range at 2x:
-```bash
-curl "https://YOUR-SERVICE.onrender.com/api/replay?from=2026-12-01T00:00:00Z&to=2026-12-09T23:59:59Z&speed=2"
-```
+The default model is configured through GEMINI_MODEL.
 
-Get statistics:
-```bash
-curl https://YOUR-SERVICE.onrender.com/api/stats
-```
+If the configured model is unavailable, authenticate in the application and visit:
 
-## Replay semantics
-The replay endpoint returns records ordered by `requested_at`. Each record contains:
-- `original_gap_seconds`: time elapsed between this request and the previous request in the selected range.
-- `replay_delay_seconds`: original gap divided by the requested speed.
+/api/models
 
-For example, if two requests were 10 minutes apart, 2x replay reports a 5-minute delay. The endpoint returns a replay schedule rather than holding an HTTP connection open for long periods. The dashboard displays the replay order and delays.
+This endpoint lists models available to your API key that support generateContent.
 
-## Important demo limitations
-- This is a personal/demo application, not production-hardened.
-- There is no login or per-user data isolation. Do not expose it publicly with sensitive prompts until authentication and authorization are added.
-- Add rate limiting and request-size controls before public use.
-- Render free PostgreSQL databases are time-limited; check current Render plan/retention terms before relying on it for long-term data.
-- The app stores prompts and responses in plaintext in your database. Avoid secrets or sensitive personal information.
+Choose an available model and update GEMINI_MODEL in Render.
+
+## Replay Behaviour
+
+Replay retrieves stored messages in chronological order.
+
+It does not call Gemini again.
+
+The original time gaps between messages are used as the basis for replay timing. Playback speed changes the delay between messages.
+
+## Important Security Notes
+
+- Never commit .env to GitHub.
+- Keep APP_ACCESS_PASSWORD private.
+- Keep JWT_SECRET_KEY private and separate from the application password.
+- Use HTTPS in production.
+- Change JWT_SECRET_KEY if it is compromised.
+- JWT tokens expire according to ACCESS_TOKEN_EXPIRE_MINUTES.
+- This version uses one shared application password, not individual user accounts.
+
+## Database Notes
+
+Tables are created automatically on first startup.
+
+SQLAlchemy create_all does not modify existing tables when the schema changes. Use a database migration tool such as Alembic when changing an existing production database.
