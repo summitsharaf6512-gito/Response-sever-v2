@@ -1,862 +1,2437 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gemini Response Replay</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111827">
+  <title>Gemini Chat & Replay</title>
 
-    <style>
-        * {
-            box-sizing: border-box;
-        }
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111a2d;
+      --panel2: #172238;
+      --border: #293750;
+      --text: #e8eef8;
+      --muted: #94a3b8;
+      --accent: #8b7cff;
+      --accent2: #6d5dfc;
+      --green: #22c55e;
+      --red: #ef4444;
+      --yellow: #f59e0b;
+      --radius: 14px;
+    }
 
-        body {
-            margin: 0;
-            background: #10131a;
-            color: #f1f5f9;
-            font-family: Arial, sans-serif;
-        }
+    * {
+      box-sizing: border-box;
+    }
 
-        button, input, textarea, select {
-            font: inherit;
-        }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", sans-serif;
+      min-height: 100vh;
+    }
 
-        button {
-            cursor: pointer;
-            border: 0;
-            border-radius: 7px;
-            padding: 10px 14px;
-            background: #6366f1;
-            color: white;
-        }
+    button, input, textarea, select {
+      font: inherit;
+    }
 
-        button:hover {
-            opacity: .88;
-        }
+    button {
+      cursor: pointer;
+    }
 
-        button:disabled {
-            opacity: .5;
-            cursor: not-allowed;
-        }
+    .hidden {
+      display: none !important;
+    }
 
-        input, textarea, select {
-            width: 100%;
-            padding: 12px;
-            color: white;
-            background: #202633;
-            border: 1px solid #394354;
-            border-radius: 7px;
-        }
+    .muted {
+      color: var(--muted);
+    }
 
-        .hidden {
-            display: none !important;
-        }
+    .small {
+      font-size: 12px;
+    }
 
-        #loginScreen {
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            padding: 20px;
-        }
+    .primary-btn {
+      background: var(--accent2);
+      color: white;
+      border: 0;
+      border-radius: 9px;
+      padding: 11px 16px;
+      font-weight: 600;
+    }
 
-        .login-card {
-            width: 100%;
-            max-width: 380px;
-            background: #191f2b;
-            padding: 30px;
-            border-radius: 12px;
-        }
+    .primary-btn:hover {
+      background: #5949e8;
+    }
 
-        .login-card h1 {
-            margin-top: 0;
-        }
+    .secondary-btn {
+      background: var(--panel2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 9px;
+      padding: 9px 13px;
+    }
 
-        #app {
-            min-height: 100vh;
-            display: grid;
-            grid-template-columns: 270px 1fr;
-        }
+    .secondary-btn:hover {
+      background: #22304a;
+    }
 
-        aside {
-            background: #171c26;
-            padding: 18px;
-            border-right: 1px solid #303949;
-            overflow-y: auto;
-        }
+    .danger-btn {
+      background: transparent;
+      border: 1px solid #71333d;
+      color: #fca5a5;
+      border-radius: 8px;
+      padding: 7px 10px;
+    }
 
-        main {
-            min-width: 0;
-            display: flex;
-            flex-direction: column;
-            height: 100vh;
-        }
+    input, textarea, select {
+      background: #0b1425;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 9px;
+      padding: 11px 12px;
+      outline: none;
+      width: 100%;
+    }
 
-        header {
-            padding: 16px 22px;
-            border-bottom: 1px solid #303949;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 12px;
-        }
+    input:focus, textarea:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px #8b7cff22;
+    }
 
-        #dashboard {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 10px;
-            padding: 15px 22px;
-        }
+    /* Login */
 
-        .stat {
-            background: #1b2230;
-            padding: 13px;
-            border-radius: 9px;
-        }
+    #loginScreen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background:
+        radial-gradient(circle at 20% 10%, #342b7433, transparent 35%),
+        radial-gradient(circle at 80% 90%, #4b3c9b22, transparent 35%),
+        var(--bg);
+    }
 
-        .stat strong {
-            display: block;
-            font-size: 22px;
-            margin-top: 7px;
-        }
+    .login-card {
+      width: 100%;
+      max-width: 410px;
+      padding: 32px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: 0 25px 80px #0005;
+    }
 
-        #messages {
-            flex: 1;
-            overflow-y: auto;
-            padding: 20px;
-        }
+    .login-logo {
+      width: 48px;
+      height: 48px;
+      display: grid;
+      place-items: center;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #9b8cff, #5745dc);
+      font-size: 24px;
+      margin-bottom: 20px;
+    }
 
-        .message {
-            max-width: 850px;
-            margin: 12px auto;
-            padding: 14px;
-            border-radius: 9px;
-            line-height: 1.6;
-            white-space: pre-wrap;
-            overflow-wrap: anywhere;
-        }
+    .login-card h1 {
+      font-size: 25px;
+      margin: 0 0 8px;
+    }
 
-        .user {
-            background: #273654;
-        }
+    .login-card p {
+      color: var(--muted);
+      line-height: 1.5;
+      margin-bottom: 24px;
+    }
 
-        .assistant {
-            background: #202a32;
-        }
+    .login-card input {
+      margin-bottom: 12px;
+    }
 
-        .failed {
-            border: 1px solid #dc6868;
-        }
+    .login-card button {
+      width: 100%;
+    }
 
-        .message-meta {
-            color: #aab4c3;
-            font-size: 12px;
-            margin-top: 9px;
-        }
+    .error-text {
+      color: #fca5a5;
+      font-size: 13px;
+      margin-top: 12px;
+      min-height: 18px;
+    }
 
-        #composer {
-            display: flex;
-            gap: 10px;
-            padding: 15px 20px;
-            border-top: 1px solid #303949;
-        }
+    /* Main application */
 
-        #prompt {
-            resize: vertical;
-            min-height: 48px;
-            max-height: 180px;
-        }
+    #appScreen {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+    }
 
-        #conversationList {
-            margin-top: 15px;
-        }
+    .sidebar {
+      background: #0e1728;
+      border-right: 1px solid var(--border);
+      padding: 18px 14px;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      overflow-y: auto;
+    }
 
-        .conversation-item {
-            display: block;
-            width: 100%;
-            text-align: left;
-            background: #242c3a;
-            margin: 7px 0;
-            overflow-wrap: anywhere;
-        }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 5px 7px 20px;
+      font-size: 17px;
+      font-weight: 750;
+    }
 
-        .toolbar {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            padding: 12px 20px;
-            border-bottom: 1px solid #303949;
-        }
+    .brand-icon {
+      width: 35px;
+      height: 35px;
+      border-radius: 11px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, #9b8cff, #5745dc);
+    }
 
-        .toolbar select {
-            width: 110px;
-        }
+    .sidebar-section-title {
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin: 22px 8px 10px;
+    }
 
-        #status {
-            padding: 8px 20px;
-            color: #aab4c3;
-            font-size: 13px;
-        }
+    .new-chat-btn {
+      width: 100%;
+      text-align: left;
+      padding: 12px;
+      background: #211d46;
+      border: 1px solid #5146a0;
+      color: #ddd9ff;
+      border-radius: 10px;
+      font-weight: 650;
+    }
 
-        .muted {
-            color: #aab4c3;
-            font-size: 13px;
-        }
+    .conversation-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
 
-        @media (max-width: 760px) {
-            #app {
-                grid-template-columns: 1fr;
-            }
+    .conversation-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 10px;
+      border-radius: 9px;
+      color: #cbd5e1;
+      cursor: pointer;
+      min-width: 0;
+    }
 
-            aside {
-                max-height: 230px;
-            }
+    .conversation-item:hover {
+      background: var(--panel2);
+    }
 
-            main {
-                height: calc(100vh - 230px);
-            }
+    .conversation-item.active {
+      background: #25234a;
+      color: white;
+    }
 
-            #dashboard {
-                grid-template-columns: repeat(2, 1fr);
-            }
+    .conversation-title {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      font-size: 13px;
+    }
 
-            header {
-                flex-wrap: wrap;
-            }
-        }
-    </style>
+    .delete-conversation {
+      opacity: .55;
+      border: 0;
+      background: transparent;
+      color: #fca5a5;
+      padding: 3px 5px;
+      border-radius: 5px;
+    }
+
+    .delete-conversation:hover {
+      opacity: 1;
+      background: #71333d44;
+    }
+
+    .sidebar-bottom {
+      margin-top: auto;
+      padding-top: 20px;
+    }
+
+    .sidebar-bottom button {
+      width: 100%;
+    }
+
+    .main {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .topbar {
+      min-height: 66px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 15px;
+      padding: 12px 22px;
+      background: #0e1728;
+    }
+
+    .topbar h2 {
+      font-size: 16px;
+      margin: 0;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .status-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      margin-right: 6px;
+    }
+
+    .content {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 22px;
+    }
+
+    .page {
+      display: none;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    .page.active {
+      display: block;
+    }
+
+    /* Chat */
+
+    .chat-layout {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      min-height: 0;
+    }
+
+    .chat-messages {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 24px max(18px, calc((100% - 850px) / 2));
+      scroll-behavior: smooth;
+    }
+
+    .welcome {
+      max-width: 650px;
+      margin: 12vh auto 0;
+      text-align: center;
+    }
+
+    .welcome h1 {
+      font-size: clamp(27px, 4vw, 40px);
+      margin-bottom: 10px;
+    }
+
+    .welcome p {
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .message {
+      max-width: 850px;
+      margin: 0 auto 24px;
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+    }
+
+    .avatar {
+      width: 33px;
+      height: 33px;
+      flex-shrink: 0;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      background: #25234a;
+      font-size: 13px;
+    }
+
+    .message.user .avatar {
+      background: #203d53;
+    }
+
+    .message-body {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .message-heading {
+      font-size: 12px;
+      font-weight: 700;
+      margin: 2px 0 7px;
+    }
+
+    .message-content {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      line-height: 1.7;
+      color: #dbe4f2;
+      font-size: 14px;
+    }
+
+    .message-meta {
+      color: var(--muted);
+      font-size: 11px;
+      margin-top: 8px;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .chat-composer {
+      border-top: 1px solid var(--border);
+      background: #0e1728;
+      padding: 15px 20px 18px;
+    }
+
+    .composer-inner {
+      max-width: 850px;
+      margin: auto;
+    }
+
+    .composer-box {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+      background: #111a2d;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+    }
+
+    .composer-box textarea {
+      resize: vertical;
+      min-height: 45px;
+      max-height: 180px;
+      border: 0;
+      box-shadow: none;
+      background: transparent;
+      padding: 10px;
+    }
+
+    .composer-box textarea:focus {
+      box-shadow: none;
+    }
+
+    .composer-box button {
+      min-width: 78px;
+      height: 42px;
+    }
+
+    .composer-note {
+      text-align: center;
+      color: var(--muted);
+      font-size: 11px;
+      margin-top: 9px;
+    }
+
+    /* Dashboard */
+
+    .page-heading {
+      margin-bottom: 22px;
+    }
+
+    .page-heading h1 {
+      font-size: 25px;
+      margin: 0 0 7px;
+    }
+
+    .page-heading p {
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+
+    .stat-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+
+    .stat-label {
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 12px;
+    }
+
+    .stat-value {
+      font-size: 27px;
+      font-weight: 750;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+
+    .panel h3 {
+      font-size: 15px;
+      margin: 0 0 15px;
+    }
+
+    /* History */
+
+    .history-controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+
+    .history-controls input {
+      max-width: 220px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .status-success {
+      color: #86efac;
+    }
+
+    .status-failed {
+      color: #fca5a5;
+    }
+
+    /* Replay */
+
+    .replay-controls {
+      display: flex;
+      gap: 9px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin: 14px 0;
+    }
+
+    .replay-controls select {
+      width: auto;
+      min-width: 115px;
+    }
+
+    .replay-progress {
+      width: 100%;
+      height: 7px;
+      border-radius: 10px;
+      background: #28354b;
+      overflow: hidden;
+      margin: 15px 0;
+    }
+
+    .replay-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width .15s linear;
+    }
+
+    .replay-message {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 12px;
+      background: #0d1728;
+    }
+
+    .replay-message.current {
+      border-color: var(--accent);
+      background: #211d46;
+    }
+
+    .replay-message .role {
+      font-size: 11px;
+      color: var(--accent);
+      font-weight: 700;
+      margin-bottom: 7px;
+      text-transform: uppercase;
+    }
+
+    .replay-message .content {
+      padding: 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      line-height: 1.6;
+      font-size: 13px;
+    }
+
+    /* Toast and loading */
+
+    #toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      max-width: min(420px, calc(100vw - 40px));
+      background: #26334b;
+      border: 1px solid #42516d;
+      color: white;
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 13px;
+      box-shadow: 0 10px 30px #0005;
+      z-index: 1000;
+      display: none;
+    }
+
+    #toast.error {
+      background: #4b2028;
+      border-color: #873e4a;
+    }
+
+    .loading {
+      opacity: .65;
+      pointer-events: none;
+    }
+
+    .empty-state {
+      color: var(--muted);
+      text-align: center;
+      padding: 35px 15px;
+      font-size: 13px;
+    }
+
+    .inline-error {
+      color: #fca5a5;
+      padding: 10px;
+      font-size: 13px;
+    }
+
+    /* Responsive */
+
+    @media (max-width: 850px) {
+      #appScreen {
+        grid-template-columns: 1fr;
+      }
+
+      .sidebar {
+        min-height: auto;
+        max-height: 240px;
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .sidebar-bottom {
+        margin-top: 15px;
+      }
+
+      .main {
+        height: calc(100vh - 240px);
+      }
+
+      .stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .content {
+        padding: 15px;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .topbar {
+        padding: 10px 13px;
+      }
+
+      .topbar-actions {
+        gap: 5px;
+      }
+
+      .topbar-actions button {
+        padding: 8px;
+        font-size: 12px;
+      }
+
+      .stats-grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+
+      .stat-card {
+        padding: 13px;
+      }
+
+      .stat-value {
+        font-size: 22px;
+      }
+
+      .chat-messages {
+        padding: 15px;
+      }
+
+      .chat-composer {
+        padding: 10px;
+      }
+
+      .composer-box button {
+        min-width: 60px;
+      }
+
+      .login-card {
+        padding: 24px;
+      }
+    }
+  </style>
 </head>
 
 <body>
 
-<section id="loginScreen">
+  <!-- LOGIN SCREEN -->
+
+  <section id="loginScreen">
     <div class="login-card">
-        <h1>Gemini AI</h1>
-        <p class="muted">Enter your application password to continue.</p>
+      <div class="login-logo">✦</div>
+      <h1>Welcome back</h1>
+      <p>Enter your application password to access your Gemini chat and replay dashboard.</p>
 
-        <form id="loginForm">
-            <input
-                id="password"
-                type="password"
-                placeholder="Application password"
-                required
-                autocomplete="current-password"
-            >
-            <br><br>
-            <button type="submit" style="width:100%">
-                Unlock Application
-            </button>
-        </form>
+      <form id="loginForm">
+        <input
+          id="passwordInput"
+          type="password"
+          placeholder="Application password"
+          autocomplete="current-password"
+          required
+        >
+        <button class="primary-btn" id="loginButton" type="submit">
+          Unlock application
+        </button>
+      </form>
 
-        <p id="loginError" class="muted"></p>
+      <div id="loginError" class="error-text"></div>
     </div>
-</section>
+  </section>
 
 
-<section id="app" class="hidden">
+  <!-- MAIN APPLICATION -->
 
-    <aside>
-        <h2>Gemini Replay</h2>
+  <section id="appScreen" class="hidden">
 
-        <button id="newChat" style="width:100%">
-            + New Conversation
+    <aside class="sidebar">
+
+      <div class="brand">
+        <div class="brand-icon">✦</div>
+        <span>Gemini Replay</span>
+      </div>
+
+      <button class="new-chat-btn" id="newChatButton">
+        + New conversation
+      </button>
+
+      <div class="sidebar-section-title">Conversations</div>
+
+      <div id="conversationList" class="conversation-list">
+        <div class="empty-state">Loading conversations...</div>
+      </div>
+
+      <div class="sidebar-bottom">
+        <div class="sidebar-section-title">Workspace</div>
+        <button class="secondary-btn" data-page="chat">Chat</button>
+        <button class="secondary-btn" data-page="dashboard" style="margin-top:7px;">
+          Dashboard
         </button>
-
-        <h3>Conversations</h3>
-        <div id="conversationList"></div>
-
-        <hr>
-
-        <button id="refreshStats" style="width:100%">
-            Refresh Dashboard
+        <button class="secondary-btn" data-page="history" style="margin-top:7px;">
+          Message history
         </button>
-
-        <br><br>
-
-        <button id="logout" style="width:100%;background:#9b4242">
-            Logout
+        <button class="secondary-btn" data-page="replay" style="margin-top:7px;">
+          Response replay
         </button>
+        <button class="secondary-btn" id="logoutButton" style="margin-top:15px;">
+          Sign out
+        </button>
+      </div>
+
     </aside>
 
 
-    <main>
+    <main class="main">
 
-        <header>
-            <div>
-                <h2 style="margin:0">AI Workspace</h2>
-                <span class="muted" id="activeTitle">New Conversation</span>
+      <header class="topbar">
+        <div>
+          <h2 id="pageTitle">Chat</h2>
+          <div class="small muted" id="connectionStatus">
+            <span class="status-dot"></span> Connected
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button class="secondary-btn" id="refreshButton" title="Refresh data">
+            ↻ Refresh
+          </button>
+        </div>
+      </header>
+
+
+      <div class="content">
+
+        <!-- CHAT PAGE -->
+
+        <section id="chatPage" class="page active">
+          <div class="chat-layout">
+
+            <div id="chatMessages" class="chat-messages">
+              <div class="welcome">
+                <h1>What are we exploring today?</h1>
+                <p>
+                  Chat with Gemini, save every response, and replay your
+                  conversations later with their original timing.
+                </p>
+              </div>
             </div>
 
-            <span class="muted">JWT Protected Session</span>
-        </header>
+            <div class="chat-composer">
+              <div class="composer-inner">
 
+                <div style="margin-bottom:10px; display:flex; gap:10px; align-items:center;">
+                  <label for="modelSelect" class="small muted">Gemini model</label>
+                  <select id="modelSelect" style="max-width:260px; padding:8px;">
+                    <option value="">Default model</option>
+                  </select>
+                </div>
 
-        <section id="dashboard">
+                <div class="composer-box">
+                  <textarea
+                    id="promptInput"
+                    placeholder="Message Gemini..."
+                    rows="1"
+                  ></textarea>
 
-            <div class="stat">
-                Conversations
-                <strong id="totalConversations">0</strong>
+                  <button class="primary-btn" id="sendButton">
+                    Send
+                  </button>
+                </div>
+
+                <div class="composer-note">
+                  Responses and request metadata are saved to your database.
+                </div>
+
+              </div>
             </div>
 
-            <div class="stat">
-                Messages
-                <strong id="totalMessages">0</strong>
+          </div>
+        </section>
+
+
+        <!-- DASHBOARD PAGE -->
+
+        <section id="dashboardPage" class="page">
+
+          <div class="page-heading">
+            <h1>Dashboard</h1>
+            <p>Overview of your saved Gemini activity.</p>
+          </div>
+
+          <div class="stats-grid">
+
+            <div class="stat-card">
+              <div class="stat-label">Total conversations</div>
+              <div class="stat-value" id="statConversations">—</div>
             </div>
 
-            <div class="stat">
-                Successful
-                <strong id="successful">0</strong>
+            <div class="stat-card">
+              <div class="stat-label">Total messages</div>
+              <div class="stat-value" id="statMessages">—</div>
             </div>
 
-            <div class="stat">
-                Average Latency
-                <strong id="latency">0 ms</strong>
+            <div class="stat-card">
+              <div class="stat-label">Successful requests</div>
+              <div class="stat-value" id="statSuccess">—</div>
             </div>
+
+            <div class="stat-card">
+              <div class="stat-label">Failed requests</div>
+              <div class="stat-value" id="statFailed">—</div>
+            </div>
+
+          </div>
+
+          <div class="panel">
+            <h3>Performance overview</h3>
+
+            <div style="display:flex; gap:30px; flex-wrap:wrap;">
+              <div>
+                <div class="small muted">Average latency</div>
+                <div class="stat-value" id="statLatency">—</div>
+              </div>
+
+              <div>
+                <div class="small muted">Success rate</div>
+                <div class="stat-value" id="statSuccessRate">—</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3>System status</h3>
+            <div id="healthStatus" class="muted">Checking server...</div>
+          </div>
 
         </section>
 
 
-        <section class="toolbar">
-            <button id="loadHistory">Load Messages</button>
-            <button id="startReplay">Replay Conversation</button>
-            <button id="pauseReplay">Pause</button>
-            <button id="resumeReplay">Resume</button>
-            <button id="stopReplay">Stop</button>
+        <!-- HISTORY PAGE -->
 
-            <select id="speed">
-                <option value="0.5">0.5x</option>
-                <option value="1" selected>1x</option>
-                <option value="2">2x</option>
-                <option value="5">5x</option>
-                <option value="10">10x</option>
-            </select>
+        <section id="historyPage" class="page">
+
+          <div class="page-heading">
+            <h1>Message history</h1>
+            <p>Review previously saved requests and responses.</p>
+          </div>
+
+          <div class="history-controls">
+            <input id="historySearch" type="search" placeholder="Search messages...">
+            <input id="historyDate" type="date">
+            <button class="secondary-btn" id="clearHistoryFilters">Clear filters</button>
+          </div>
+
+          <div class="panel">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Conversation</th>
+                    <th>Role</th>
+                    <th>Message</th>
+                    <th>Status</th>
+                    <th>Model</th>
+                    <th>Latency</th>
+                  </tr>
+                </thead>
+                <tbody id="historyTableBody">
+                  <tr>
+                    <td colspan="7" class="empty-state">Loading history...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
         </section>
 
 
-        <div id="status">Ready.</div>
+        <!-- REPLAY PAGE -->
 
-        <section id="messages"></section>
+        <section id="replayPage" class="page">
 
+          <div class="page-heading">
+            <h1>Conversation replay</h1>
+            <p>Replay saved messages in chronological order, using their recorded time gaps.</p>
+          </div>
 
-        <form id="composer">
-            <textarea
-                id="prompt"
-                placeholder="Ask Gemini something..."
-                required
-            ></textarea>
+          <div class="panel">
 
-            <button id="sendButton" type="submit">
-                Send
-            </button>
-        </form>
+            <h3>Select a conversation</h3>
 
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <select id="replayConversationSelect" style="flex:1; min-width:220px;">
+                <option value="">Select conversation</option>
+              </select>
+
+              <button class="primary-btn" id="loadReplayButton">
+                Load replay
+              </button>
+            </div>
+
+            <div class="replay-controls">
+              <button class="primary-btn" id="startReplayButton">▶ Play</button>
+              <button class="secondary-btn" id="pauseReplayButton">Ⅱ Pause</button>
+              <button class="secondary-btn" id="resumeReplayButton">▶ Resume</button>
+              <button class="danger-btn" id="stopReplayButton">■ Stop</button>
+
+              <label class="small muted" for="replaySpeed">Speed</label>
+              <select id="replaySpeed">
+                <option value="0.5">0.5×</option>
+                <option value="1" selected>1×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2×</option>
+                <option value="4">4×</option>
+              </select>
+            </div>
+
+            <div class="replay-progress">
+              <div id="replayProgressFill" class="replay-progress-fill"></div>
+            </div>
+
+            <div class="small muted" id="replayStatus">
+              No replay loaded.
+            </div>
+
+          </div>
+
+          <div class="panel">
+            <h3>Replay timeline</h3>
+            <div id="replayTimeline">
+              <div class="empty-state">Select a conversation and load its replay.</div>
+            </div>
+          </div>
+
+        </section>
+
+      </div>
     </main>
-</section>
+
+  </section>
 
 
-<script>
-    const loginScreen = document.getElementById("loginScreen");
-    const app = document.getElementById("app");
-    const messagesBox = document.getElementById("messages");
-
-    let token = sessionStorage.getItem("access_token");
-    let activeConversation = null;
-
-    let replayPaused = false;
-    let replayStopped = false;
+  <div id="toast"></div>
 
 
-    // -------------------------------------------------
-    // API HELPER
-    // -------------------------------------------------
+  <script>
+    "use strict";
+
+    /* =========================================================
+       APPLICATION STATE
+    ========================================================= */
+
+    const state = {
+      token: localStorage.getItem("gemini_replay_token") || null,
+      conversations: [],
+      activeConversationId: null,
+      history: [],
+      currentPage: "chat",
+      replay: {
+        messages: [],
+        index: 0,
+        playing: false,
+        paused: false,
+        stopped: false,
+        timer: null,
+        remainingMs: 0,
+        waitStartedAt: 0,
+        resolveWait: null,
+        runId: 0
+      }
+    };
+
+
+    /* =========================================================
+       DOM HELPERS
+    ========================================================= */
+
+    const $ = (id) => document.getElementById(id);
+
+    function escapeHTML(value) {
+      return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      })[char]);
+    }
+
+    function formatDate(value) {
+      if (!value) return "—";
+
+      const date = new Date(value);
+
+      if (Number.isNaN(date.getTime())) {
+        return String(value);
+      }
+
+      return date.toLocaleString();
+    }
+
+    function formatLatency(value) {
+      const number = Number(value);
+
+      if (!Number.isFinite(number)) return "—";
+
+      return `${Math.round(number)} ms`;
+    }
+
+    function showToast(message, isError = false) {
+      const toast = $("toast");
+
+      toast.textContent = message;
+      toast.className = isError ? "error" : "";
+      toast.style.display = "block";
+
+      window.clearTimeout(showToast.timeoutId);
+
+      showToast.timeoutId = window.setTimeout(() => {
+        toast.style.display = "none";
+      }, 3500);
+    }
+
+    function setConnectionStatus(message, isError = false) {
+      $("connectionStatus").innerHTML = isError
+        ? `<span style="color:#fca5a5">● ${escapeHTML(message)}</span>`
+        : `<span class="status-dot"></span>${escapeHTML(message)}`;
+    }
+
+    function normalizeArray(data, possibleKeys = []) {
+      if (Array.isArray(data)) return data;
+
+      if (data && typeof data === "object") {
+        for (const key of possibleKeys) {
+          if (Array.isArray(data[key])) return data[key];
+        }
+      }
+
+      return [];
+    }
+
+
+    /* =========================================================
+       API HANDLER
+
+       IMPORTANT:
+       - All object request bodies are serialized with JSON.stringify.
+       - Responses are read as text before parsing.
+       - This prevents "Unexpected token I" errors when the server
+         returns plain-text Internal Server Error responses.
+    ========================================================= */
 
     async function api(path, options = {}) {
+      const method = options.method || "GET";
+      const headers = {
+        "Accept": "application/json",
+        ...(options.headers || {})
+      };
 
-        const headers = {
-            ...(options.headers || {})
-        };
+      if (state.token) {
+        headers["Authorization"] = `Bearer ${state.token}`;
+      }
 
-        if (token) {
-            headers["Authorization"] = `Bearer ${token}`;
-        }
+      const requestOptions = {
+        method,
+        headers
+      };
 
-        if (options.body) {
-            headers["Content-Type"] = "application/json";
-        }
+      if (options.body !== undefined) {
+        headers["Content-Type"] = "application/json";
 
-        const response = await fetch(path, {
-            ...options,
-            headers
-        });
+        requestOptions.body =
+          typeof options.body === "string"
+            ? options.body
+            : JSON.stringify(options.body);
+      }
 
-        if (response.status === 401) {
-            logout();
-            throw new Error("Session expired. Please log in again.");
-        }
+      let response;
 
-        const result = await response.json();
+      try {
+        response = await fetch(path, requestOptions);
+      } catch (error) {
+        throw new Error(
+          "Cannot connect to the server. Check your internet connection or server status."
+        );
+      }
 
       const responseText = await response.text();
 
-let result;
+      let data = null;
 
-try {
-    result = JSON.parse(responseText);
-} catch (error) {
-    console.error("Non-JSON server response:", responseText);
+      if (responseText.trim()) {
+        try {
+          data = JSON.parse(responseText);
+        } catch (error) {
+          const preview = responseText
+            .replace(/\s+/g, " ")
+            .slice(0, 250);
 
-    throw new Error(
-        `Server returned an invalid response. HTTP ${response.status}. Check Render logs.`
-    );
-}
-
-if (!response.ok) {
-    let message = result.detail || "Request failed.";
-
-    if (typeof message === "object") {
-        message = message.message || JSON.stringify(message);
-    }
-
-    throw new Error(message);
-}
-
-return result;
-    }
-
-
-    // -------------------------------------------------
-    // LOGIN
-    // -------------------------------------------------
-
-    document.getElementById("loginForm").addEventListener(
-        "submit",
-        async (event) => {
-
-            event.preventDefault();
-
-            const password = document.getElementById("password").value;
-            const error = document.getElementById("loginError");
-
-            error.textContent = "Checking password...";
-
-            try {
-
-                const result = await api("/api/auth/login", {
-                    method: "POST",
-                    body: JSON.stringify({ password })
-                });
-
-                token = result.access_token;
-
-                sessionStorage.setItem("access_token", token);
-
-                document.getElementById("password").value = "";
-
-                showApp();
-
-            } catch (err) {
-                error.textContent = err.message;
-            }
+          throw new Error(
+            `Server returned a non-JSON response (HTTP ${response.status}): ${preview}`
+          );
         }
-    );
+      }
 
+      if (response.status === 401) {
+        logout(false);
+        throw new Error("Your session has expired. Please log in again.");
+      }
 
-    function showApp() {
+      if (!response.ok) {
+        let detail = "Request failed.";
 
-        loginScreen.classList.add("hidden");
-        app.classList.remove("hidden");
+        if (data && typeof data === "object") {
+          if (typeof data.detail === "string") {
+            detail = data.detail;
+          } else if (Array.isArray(data.detail)) {
+            detail = data.detail
+              .map(item => item.msg || JSON.stringify(item))
+              .join("; ");
+          } else if (data.message) {
+            detail = data.message;
+          } else if (data.error) {
+            detail = data.error;
+          }
+        }
 
-        loadConversations();
-        loadStats();
+        throw new Error(`HTTP ${response.status}: ${detail}`);
+      }
+
+      return data;
     }
 
 
-    function logout() {
+    /* =========================================================
+       LOGIN AND LOGOUT
+    ========================================================= */
 
-        stopReplay();
+    async function login(password) {
+      const result = await api("/api/auth/login", {
+        method: "POST",
+        body: { password }
+      });
 
-        token = null;
-        activeConversation = null;
+      if (!result || !result.access_token) {
+        throw new Error("Login response did not contain an access token.");
+      }
 
-        sessionStorage.removeItem("access_token");
+      state.token = result.access_token;
 
-        app.classList.add("hidden");
-        loginScreen.classList.remove("hidden");
+      localStorage.setItem(
+        "gemini_replay_token",
+        state.token
+      );
+
+      $("loginScreen").classList.add("hidden");
+      $("appScreen").classList.remove("hidden");
+
+      $("passwordInput").value = "";
+      $("loginError").textContent = "";
+
+      await initializeApp();
+    }
+
+    function logout(showMessage = true) {
+      stopReplay();
+
+      state.token = null;
+      state.activeConversationId = null;
+
+      localStorage.removeItem("gemini_replay_token");
+
+      $("appScreen").classList.add("hidden");
+      $("loginScreen").classList.remove("hidden");
+
+      if (showMessage) {
+        $("loginError").textContent = "";
+        showToast("You have been signed out.");
+      }
+    }
+
+    $("loginForm").addEventListener("submit", async event => {
+      event.preventDefault();
+
+      const password = $("passwordInput").value.trim();
+
+      if (!password) {
+        $("loginError").textContent = "Enter your application password.";
+        return;
+      }
+
+      const button = $("loginButton");
+
+      button.disabled = true;
+      button.textContent = "Signing in...";
+      $("loginError").textContent = "";
+
+      try {
+        await login(password);
+      } catch (error) {
+        $("loginError").textContent = error.message;
+      } finally {
+        button.disabled = false;
+        button.textContent = "Unlock application";
+      }
+    });
+
+    $("logoutButton").addEventListener("click", () => logout());
+
+
+    /* =========================================================
+       APPLICATION INITIALIZATION
+    ========================================================= */
+
+    async function initializeApp() {
+      $("appScreen").classList.remove("hidden");
+      $("loginScreen").classList.add("hidden");
+
+      setConnectionStatus("Connecting...");
+
+      try {
+        await Promise.allSettled([
+          loadConversations(),
+          loadModels(),
+          loadDashboard(),
+          loadHealth()
+        ]);
+
+        setConnectionStatus("Connected");
+      } catch (error) {
+        setConnectionStatus("Connection issue", true);
+        showToast(error.message, true);
+      }
+
+      if (state.activeConversationId) {
+        await loadConversationMessages(state.activeConversationId);
+      }
+    }
+
+    async function checkExistingSession() {
+      if (!state.token) return;
+
+      try {
+        await api("/api/auth/me");
+        await initializeApp();
+      } catch (error) {
+        state.token = null;
+        localStorage.removeItem("gemini_replay_token");
+
+        $("appScreen").classList.add("hidden");
+        $("loginScreen").classList.remove("hidden");
+      }
     }
 
 
-    document.getElementById("logout").onclick = logout;
+    /* =========================================================
+       NAVIGATION
+    ========================================================= */
+
+    function showPage(pageName) {
+      const validPages = ["chat", "dashboard", "history", "replay"];
+
+      if (!validPages.includes(pageName)) return;
+
+      state.currentPage = pageName;
+
+      document.querySelectorAll(".page").forEach(page => {
+        page.classList.remove("active");
+      });
+
+      $(`${pageName}Page`).classList.add("active");
+
+      const titles = {
+        chat: "Chat",
+        dashboard: "Dashboard",
+        history: "Message history",
+        replay: "Response replay"
+      };
+
+      $("pageTitle").textContent = titles[pageName];
+
+      if (pageName === "dashboard") {
+        loadDashboard();
+        loadHealth();
+      }
+
+      if (pageName === "history") {
+        loadHistory();
+      }
+
+      if (pageName === "replay") {
+        renderReplayConversationOptions();
+      }
+
+      if (pageName === "chat") {
+        scrollChatToBottom();
+        $("promptInput").focus();
+      }
+    }
+
+    document.querySelectorAll("[data-page]").forEach(button => {
+      button.addEventListener("click", () => {
+        showPage(button.dataset.page);
+      });
+    });
 
 
-    // -------------------------------------------------
-    // CONVERSATIONS
-    // -------------------------------------------------
+    /* =========================================================
+       CONVERSATIONS
+    ========================================================= */
 
     async function loadConversations() {
+      const data = await api("/api/conversations");
 
-        try {
+      state.conversations = normalizeArray(data, [
+        "conversations",
+        "items",
+        "results"
+      ]);
 
-            const conversations = await api("/api/conversations");
+      renderConversationList();
+      renderReplayConversationOptions();
+    }
 
-            const list = document.getElementById("conversationList");
-            list.replaceChildren();
+    function getConversationId(conversation) {
+      return conversation.id ?? conversation.conversation_id ?? null;
+    }
 
-            conversations.forEach(item => {
+    function getConversationTitle(conversation) {
+      return conversation.title ||
+        conversation.name ||
+        `Conversation ${getConversationId(conversation)}`;
+    }
 
-                const button = document.createElement("button");
+    function renderConversationList() {
+      const container = $("conversationList");
 
-                button.className = "conversation-item";
-                button.textContent = item.title;
+      if (!state.conversations.length) {
+        container.innerHTML =
+          `<div class="empty-state">No conversations yet.</div>`;
+        return;
+      }
 
-                button.onclick = () => {
-                    activeConversation = item.id;
-                    document.getElementById("activeTitle").textContent =
-                        item.title;
-                    loadMessages();
-                };
+      container.innerHTML = state.conversations.map(conversation => {
+        const id = getConversationId(conversation);
+        const title = getConversationTitle(conversation);
+        const active =
+          String(id) === String(state.activeConversationId);
 
-                list.appendChild(button);
-            });
+        return `
+          <div class="conversation-item ${active ? "active" : ""}"
+               data-conversation-id="${escapeHTML(id)}">
 
-        } catch (err) {
-            setStatus(err.message);
+            <span>▤</span>
+
+            <span class="conversation-title"
+                  title="${escapeHTML(title)}">
+              ${escapeHTML(title)}
+            </span>
+
+            <button class="delete-conversation"
+                    data-delete-id="${escapeHTML(id)}"
+                    title="Delete conversation"
+                    aria-label="Delete conversation">
+              ×
+            </button>
+          </div>
+        `;
+      }).join("");
+
+      container.querySelectorAll(".conversation-item").forEach(item => {
+        item.addEventListener("click", async event => {
+          if (event.target.closest(".delete-conversation")) return;
+
+          const id = item.dataset.conversationId;
+
+          await selectConversation(id);
+        });
+      });
+
+      container.querySelectorAll(".delete-conversation").forEach(button => {
+        button.addEventListener("click", async event => {
+          event.stopPropagation();
+
+          const id = button.dataset.deleteId;
+
+          await deleteConversation(id);
+        });
+      });
+    }
+
+    async function createConversation() {
+      try {
+        const result = await api("/api/conversations", {
+          method: "POST",
+          body: {}
+        });
+
+        const conversationId =
+          result?.id ??
+          result?.conversation_id ??
+          result?.conversation?.id;
+
+        await loadConversations();
+
+        if (conversationId !== undefined && conversationId !== null) {
+          await selectConversation(conversationId);
+        } else if (state.conversations.length) {
+          const latest = state.conversations[0];
+          await selectConversation(getConversationId(latest));
         }
+
+        showPage("chat");
+      } catch (error) {
+        showToast(error.message, true);
+      }
+    }
+
+    async function selectConversation(id) {
+      if (id === undefined || id === null || id === "") return;
+
+      state.activeConversationId = id;
+
+      renderConversationList();
+      showPage("chat");
+
+      await loadConversationMessages(id);
+    }
+
+    async function deleteConversation(id) {
+      if (!confirm("Delete this conversation and its saved messages?")) {
+        return;
+      }
+
+      try {
+        await api(`/api/conversations/${encodeURIComponent(id)}`, {
+          method: "DELETE"
+        });
+
+        if (String(state.activeConversationId) === String(id)) {
+          state.activeConversationId = null;
+          renderWelcomeMessage();
+        }
+
+        await loadConversations();
+        showToast("Conversation deleted.");
+      } catch (error) {
+        showToast(error.message, true);
+      }
+    }
+
+    $("newChatButton").addEventListener("click", createConversation);
+
+
+    /* =========================================================
+       CHAT MESSAGES
+    ========================================================= */
+
+    function renderWelcomeMessage() {
+      $("chatMessages").innerHTML = `
+        <div class="welcome">
+          <h1>What are we exploring today?</h1>
+          <p>
+            Chat with Gemini, save every response, and replay your
+            conversations later with their original timing.
+          </p>
+        </div>
+      `;
+    }
+
+    function scrollChatToBottom() {
+      const container = $("chatMessages");
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function getMessageContent(message) {
+      return message.content ??
+        message.message ??
+        message.text ??
+        "";
+    }
+
+    function renderChatMessages(messages) {
+      const container = $("chatMessages");
+
+      if (!messages.length) {
+        renderWelcomeMessage();
+        return;
+      }
+
+      container.innerHTML = messages.map(message => {
+        const role = String(message.role || "assistant").toLowerCase();
+        const isUser = role === "user";
+
+        const content = getMessageContent(message);
+        const createdAt = message.created_at || message.timestamp;
+        const status = message.status;
+        const model = message.model;
+        const latency = message.latency_ms;
+
+        return `
+          <div class="message ${isUser ? "user" : "assistant"}">
+            <div class="avatar">${isUser ? "You" : "✦"}</div>
+
+            <div class="message-body">
+              <div class="message-heading">
+                ${isUser ? "You" : "Gemini"}
+              </div>
+
+              <div class="message-content">${escapeHTML(content)}</div>
+
+              <div class="message-meta">
+                ${createdAt ? `<span>${escapeHTML(formatDate(createdAt))}</span>` : ""}
+                ${model && !isUser ? `<span>${escapeHTML(model)}</span>` : ""}
+                ${latency !== undefined && latency !== null && !isUser
+                  ? `<span>${escapeHTML(formatLatency(latency))}</span>` : ""}
+                ${status ? `<span>${escapeHTML(status)}</span>` : ""}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      scrollChatToBottom();
+    }
+
+    async function loadConversationMessages(id) {
+      try {
+        const data = await api(
+          `/api/conversations/${encodeURIComponent(id)}/messages`
+        );
+
+        const messages = normalizeArray(data, [
+          "messages",
+          "items",
+          "results"
+        ]);
+
+        renderChatMessages(messages);
+      } catch (error) {
+        showToast(error.message, true);
+      }
     }
 
 
-    document.getElementById("newChat").onclick = () => {
+    /* =========================================================
+       SEND CHAT MESSAGE
 
-        stopReplay();
+       The body is an object. api() performs JSON.stringify().
+       Do not manually concatenate JSON strings here.
+    ========================================================= */
 
-        activeConversation = null;
-        messagesBox.replaceChildren();
+    async function sendMessage() {
+      const prompt = $("promptInput").value.trim();
 
-        document.getElementById("activeTitle").textContent =
-            "New Conversation";
+      if (!prompt) return;
 
-        setStatus("New conversation ready.");
-    };
+      const button = $("sendButton");
+      const textarea = $("promptInput");
 
+      button.disabled = true;
+      button.textContent = "Sending...";
+      textarea.disabled = true;
 
-    // -------------------------------------------------
-    // CHAT
-    // -------------------------------------------------
+      const previousPrompt = prompt;
+      textarea.value = "";
 
-    document.getElementById("composer").addEventListener(
-        "submit",
-        async (event) => {
+      try {
+        const requestBody = {
+          prompt: previousPrompt,
+          conversation_id: state.activeConversationId
+        };
 
-            event.preventDefault();
+        const selectedModel = $("modelSelect").value;
 
-            const promptBox = document.getElementById("prompt");
-            const sendButton = document.getElementById("sendButton");
+        // Send the model only when the backend supports this field.
+        // The backend can ignore it only if its request schema allows extras.
+        // To avoid schema validation errors, this frontend does not send it.
 
-            const prompt = promptBox.value.trim();
+        const result = await api("/api/chat", {
+          method: "POST",
+          body: requestBody
+        });
 
-            if (!prompt) return;
+        const returnedConversationId =
+          result?.conversation_id ??
+          state.activeConversationId;
 
-            stopReplay();
-
-            sendButton.disabled = true;
-            setStatus("Waiting for Gemini...");
-
-            try {
-
-                const result = await api("/api/chat", {
-                    method: "POST",
-                    body: JSON.stringify({
-                        prompt,
-                        conversation_id: activeConversation
-                    })
-                });
-
-                activeConversation = result.conversation_id;
-
-                appendMessage({
-                    role: "user",
-                    content: result.prompt
-                });
-
-                appendMessage({
-                    role: "assistant",
-                    content: result.response,
-                    model: result.model,
-                    latency_ms: result.latency_ms
-                });
-
-                promptBox.value = "";
-
-                document.getElementById("activeTitle").textContent =
-                    "Conversation #" + activeConversation;
-
-                setStatus(
-                    `Response received in ${result.latency_ms} ms.`
-                );
-
-                loadConversations();
-                loadStats();
-
-            } catch (err) {
-
-                setStatus(err.message);
-
-            } finally {
-
-                sendButton.disabled = false;
-            }
+        if (returnedConversationId !== null &&
+            returnedConversationId !== undefined) {
+          state.activeConversationId = returnedConversationId;
         }
-    );
+
+        await Promise.allSettled([
+          loadConversations(),
+          loadConversationMessages(state.activeConversationId)
+        ]);
+
+        if (result?.status === "failed" || result?.status === "error") {
+          showToast("The request was recorded but did not succeed.", true);
+        } else {
+          showToast("Response saved successfully.");
+        }
+
+        if (state.currentPage === "dashboard") {
+          loadDashboard();
+        }
+
+      } catch (error) {
+        // Restore the user's prompt if the request failed.
+        textarea.value = previousPrompt;
+        showToast(error.message, true);
+
+      } finally {
+        button.disabled = false;
+        button.textContent = "Send";
+        textarea.disabled = false;
+        textarea.focus();
+      }
+    }
+
+    $("sendButton").addEventListener("click", sendMessage);
+
+    $("promptInput").addEventListener("keydown", event => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        sendMessage();
+      }
+    });
 
 
-    // -------------------------------------------------
-    // MESSAGE DISPLAY
-    // -------------------------------------------------
+    /* =========================================================
+       GEMINI MODEL LIST
+    ========================================================= */
 
-    function appendMessage(message) {
+    async function loadModels() {
+      try {
+        const data = await api("/api/models");
 
-        const element = document.createElement("div");
+        const models = normalizeArray(data, [
+          "models",
+          "items",
+          "results"
+        ]);
 
-        element.className =
-            "message " + message.role +
-            (message.status === "failed" ? " failed" : "");
+        const select = $("modelSelect");
 
-        const content = document.createElement("div");
+        select.innerHTML = `<option value="">Server default model</option>`;
 
-        content.textContent =
-            message.content ||
-            message.error_message ||
-            "No content available.";
+        models.forEach(model => {
+          const modelName = typeof model === "string"
+            ? model
+            : model.name || model.model || model.id;
 
-        element.appendChild(content);
+          if (!modelName) return;
 
-        const meta = document.createElement("div");
+          const option = document.createElement("option");
+          option.value = modelName;
+          option.textContent = modelName;
 
-        meta.className = "message-meta";
+          select.appendChild(option);
+        });
 
-        meta.textContent = [
-            message.role,
-            message.model || "",
-            message.latency_ms != null
-                ? `${message.latency_ms} ms`
-                : ""
-        ].filter(Boolean).join(" • ");
-
-        element.appendChild(meta);
-
-        messagesBox.appendChild(element);
-
-        messagesBox.scrollTop = messagesBox.scrollHeight;
+      } catch (error) {
+        // Model discovery is optional. Chat can still use the server default.
+        console.warn("Could not load models:", error.message);
+      }
     }
 
 
-    async function loadMessages() {
+    /* =========================================================
+       DASHBOARD
+    ========================================================= */
 
-        if (!activeConversation) {
-            setStatus("Create or select a conversation first.");
-            return;
+    function firstAvailable(object, keys, fallback = 0) {
+      for (const key of keys) {
+        if (object && object[key] !== undefined && object[key] !== null) {
+          return object[key];
         }
+      }
 
-        try {
+      return fallback;
+    }
 
-            const messages = await api(
-                `/api/conversations/${activeConversation}/messages`
-            );
+    async function loadDashboard() {
+      try {
+        const data = await api("/api/stats");
 
-            messagesBox.replaceChildren();
+        const conversations = firstAvailable(data, [
+          "total_conversations",
+          "conversations",
+          "conversation_count"
+        ]);
 
-            messages.forEach(appendMessage);
+        const messages = firstAvailable(data, [
+          "total_messages",
+          "messages",
+          "message_count"
+        ]);
 
-            setStatus("Conversation loaded.");
+        const success = firstAvailable(data, [
+          "successful_requests",
+          "success_count",
+          "successful",
+          "success"
+        ]);
 
-        } catch (err) {
-            setStatus(err.message);
-        }
+        const failed = firstAvailable(data, [
+          "failed_requests",
+          "failure_count",
+          "failed",
+          "failure"
+        ]);
+
+        const latency = firstAvailable(data, [
+          "average_latency_ms",
+          "avg_latency_ms",
+          "average_latency"
+        ], null);
+
+        $("statConversations").textContent = conversations;
+        $("statMessages").textContent = messages;
+        $("statSuccess").textContent = success;
+        $("statFailed").textContent = failed;
+
+        $("statLatency").textContent =
+          latency === null ? "—" : formatLatency(latency);
+
+        const totalRequests = Number(success) + Number(failed);
+
+        const successRate = totalRequests > 0
+          ? (Number(success) / totalRequests) * 100
+          : 0;
+
+        $("statSuccessRate").textContent =
+          `${successRate.toFixed(1)}%`;
+
+      } catch (error) {
+        console.error("Dashboard error:", error);
+        showToast(`Dashboard: ${error.message}`, true);
+      }
+    }
+
+    async function loadHealth() {
+      try {
+        const data = await api("/api/health");
+
+        const status = data?.status || "Unknown";
+
+        $("healthStatus").innerHTML =
+          `<span class="status-success">● ${escapeHTML(status)}</span>`;
+
+      } catch (error) {
+        $("healthStatus").innerHTML =
+          `<span class="status-failed">● Server health check failed: ${escapeHTML(error.message)}</span>`;
+      }
     }
 
 
-    document.getElementById("loadHistory").onclick = loadMessages;
+    /* =========================================================
+       MESSAGE HISTORY
+    ========================================================= */
+
+    async function loadHistory() {
+      try {
+        const data = await api("/api/history");
+
+        state.history = normalizeArray(data, [
+          "messages",
+          "history",
+          "items",
+          "results"
+        ]);
+
+        renderHistory();
+
+      } catch (error) {
+        $("historyTableBody").innerHTML = `
+          <tr>
+            <td colspan="7" class="inline-error">
+              ${escapeHTML(error.message)}
+            </td>
+          </tr>
+        `;
+      }
+    }
+
+    function renderHistory() {
+      const search = $("historySearch").value
+        .trim()
+        .toLowerCase();
+
+      const selectedDate = $("historyDate").value;
+
+      const filtered = state.history.filter(message => {
+        const content = String(getMessageContent(message)).toLowerCase();
+        const role = String(message.role || "").toLowerCase();
+        const model = String(message.model || "").toLowerCase();
+
+        const searchMatch =
+          !search ||
+          content.includes(search) ||
+          role.includes(search) ||
+          model.includes(search);
+
+        const rawDate = message.created_at || message.timestamp;
+        const messageDate = rawDate
+          ? new Date(rawDate).toISOString().slice(0, 10)
+          : "";
+
+        const dateMatch =
+          !selectedDate || selectedDate === messageDate;
+
+        return searchMatch && dateMatch;
+      });
+
+      const body = $("historyTableBody");
+
+      if (!filtered.length) {
+        body.innerHTML = `
+          <tr>
+            <td colspan="7" class="empty-state">
+              No matching messages found.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      body.innerHTML = filtered.map(message => {
+        const content = String(getMessageContent(message));
+        const preview = content.length > 120
+          ? `${content.slice(0, 120)}...`
+          : content;
+
+        const role = message.role || "—";
+        const status = message.status || "—";
+        const statusClass =
+          String(status).toLowerCase() === "success"
+            ? "status-success"
+            : (
+                ["failed", "error"].includes(String(status).toLowerCase())
+                  ? "status-failed"
+                  : ""
+              );
+
+        const conversationId =
+          message.conversation_id ?? message.conversation?.id;
+
+        const conversation = state.conversations.find(item =>
+          String(getConversationId(item)) === String(conversationId)
+        );
+
+        const conversationTitle = conversation
+          ? getConversationTitle(conversation)
+          : (conversationId ?? "—");
+
+        return `
+          <tr>
+            <td>${escapeHTML(formatDate(message.created_at || message.timestamp))}</td>
+            <td>${escapeHTML(conversationTitle)}</td>
+            <td>${escapeHTML(role)}</td>
+            <td title="${escapeHTML(content)}">${escapeHTML(preview)}</td>
+            <td class="${statusClass}">${escapeHTML(status)}</td>
+            <td>${escapeHTML(message.model || "—")}</td>
+            <td>${escapeHTML(formatLatency(message.latency_ms))}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    $("historySearch").addEventListener("input", renderHistory);
+    $("historyDate").addEventListener("change", renderHistory);
+
+    $("clearHistoryFilters").addEventListener("click", () => {
+      $("historySearch").value = "";
+      $("historyDate").value = "";
+      renderHistory();
+    });
 
 
-    // -------------------------------------------------
-    // CHRONOLOGICAL REPLAY
-    // -------------------------------------------------
+    /* =========================================================
+       REPLAY CONVERSATION SELECTION
+    ========================================================= */
 
-    function sleep(ms) {
-        return new Promise(resolve => setTimeout(resolve, ms));
+    function renderReplayConversationOptions() {
+      const select = $("replayConversationSelect");
+      const previousValue = select.value;
+
+      select.innerHTML = `<option value="">Select conversation</option>`;
+
+      state.conversations.forEach(conversation => {
+        const id = getConversationId(conversation);
+
+        if (id === null || id === undefined) return;
+
+        const option = document.createElement("option");
+
+        option.value = id;
+        option.textContent = getConversationTitle(conversation);
+
+        select.appendChild(option);
+      });
+
+      if (
+        previousValue &&
+        [...select.options].some(option => option.value === previousValue)
+      ) {
+        select.value = previousValue;
+      } else if (state.activeConversationId !== null) {
+        select.value = String(state.activeConversationId);
+      }
     }
 
 
-    async function waitWhilePaused() {
+    /* =========================================================
+       LOAD REPLAY
+    ========================================================= */
 
-        while (replayPaused && !replayStopped) {
-            await sleep(100);
-        }
+    async function loadReplay() {
+      const conversationId = $("replayConversationSelect").value;
+
+      if (!conversationId) {
+        showToast("Select a conversation first.", true);
+        return;
+      }
+
+      stopReplay();
+
+      try {
+        const data = await api(
+          `/api/replay/${encodeURIComponent(conversationId)}`
+        );
+
+        state.replay.messages = normalizeArray(data, [
+          "messages",
+          "items",
+          "results"
+        ]);
+
+        state.replay.index = 0;
+
+        renderReplayTimeline();
+
+        const total = state.replay.messages.length;
+
+        $("replayStatus").textContent =
+          total > 0
+            ? `Replay loaded: ${total} messages. Press Play to start.`
+            : "This conversation has no messages to replay.";
+
+        updateReplayProgress();
+
+      } catch (error) {
+        showToast(error.message, true);
+      }
+    }
+
+    $("loadReplayButton").addEventListener("click", loadReplay);
+
+
+    /* =========================================================
+       REPLAY TIMELINE RENDERING
+    ========================================================= */
+
+    function renderReplayTimeline() {
+      const container = $("replayTimeline");
+      const messages = state.replay.messages;
+
+      if (!messages.length) {
+        container.innerHTML =
+          `<div class="empty-state">No messages available.</div>`;
+        return;
+      }
+
+      container.innerHTML = messages.map((message, index) => {
+        const role = message.role || "assistant";
+        const content = getMessageContent(message);
+
+        const date = message.created_at
+          ? formatDate(message.created_at)
+          : "Time unavailable";
+
+        const gap = Number(message.gap_ms || 0);
+
+        return `
+          <div class="replay-message" id="replayMessage${index}">
+            <div class="role">
+              ${escapeHTML(role)}
+              · Message ${index + 1}
+            </div>
+
+            <div class="content">${escapeHTML(content)}</div>
+
+            <div class="message-meta">
+              <span>${escapeHTML(date)}</span>
+              <span>Gap: ${escapeHTML(gap)} ms</span>
+              <span>Status: ${escapeHTML(message.status || "—")}</span>
+              <span>Model: ${escapeHTML(message.model || "—")}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function highlightReplayMessage(index) {
+      document.querySelectorAll(".replay-message").forEach(element => {
+        element.classList.remove("current");
+      });
+
+      const current = $(`replayMessage${index}`);
+
+      if (current) {
+        current.classList.add("current");
+        current.scrollIntoView({
+          behavior: "smooth",
+          block: "nearest"
+        });
+      }
+    }
+
+    function updateReplayProgress() {
+      const total = state.replay.messages.length;
+
+      const percent = total > 0
+        ? (state.replay.index / total) * 100
+        : 0;
+
+      $("replayProgressFill").style.width =
+        `${Math.min(100, percent)}%`;
     }
 
 
-    async function replayWait(ms) {
+    /* =========================================================
+       REPLAY WAIT ENGINE
 
-        const started = Date.now();
-        let elapsed = 0;
+       This implementation supports:
+       - Pause while waiting
+       - Resume with remaining delay
+       - Stop immediately
+       - Playback speed changes during a wait
+       - Preventing an old replay from continuing after a new one
+    ========================================================= */
 
-        while (elapsed < ms && !replayStopped) {
+    function getReplaySpeed() {
+      const speed = Number($("replaySpeed").value);
 
-            await waitWhilePaused();
-
-            if (replayStopped) return;
-
-            await sleep(Math.min(100, ms - elapsed));
-
-            if (!replayPaused) {
-                elapsed = Date.now() - started;
-            }
-        }
+      return Number.isFinite(speed) && speed > 0
+        ? speed
+        : 1;
     }
 
-
-    async function startReplay() {
-
-        if (!activeConversation) {
-            setStatus("Select a conversation to replay.");
-            return;
-        }
-
-        stopReplay();
-
-        replayStopped = false;
-        replayPaused = false;
-
-        try {
-
-            const data = await api(
-                `/api/replay/${activeConversation}`
-            );
-
-            const speed = Number(
-                document.getElementById("speed").value
-            );
-
-            messagesBox.replaceChildren();
-
-            setStatus(
-                `Replaying ${data.total_messages} messages...`
-            );
-
-            for (const message of data.messages) {
-
-                if (replayStopped) break;
-
-                await waitWhilePaused();
-
-                if (replayStopped) break;
-
-                const delay = Math.min(
-                    message.gap_ms / speed,
-                    60000
-                );
-
-                await replayWait(delay);
-
-                if (replayStopped) break;
-
-                appendMessage(message);
-            }
-
-            if (!replayStopped) {
-                setStatus("Replay completed.");
-            }
-
-        } catch (err) {
-            setStatus(err.message);
-        }
+    function clearReplayTimer() {
+      if (state.replay.timer !== null) {
+        clearTimeout(state.replay.timer);
+        state.replay.timer = null;
+      }
     }
 
+    function settleReplayWait() {
+      const resolve = state.replay.resolveWait;
+
+      state.replay.resolveWait = null;
+
+      if (resolve) {
+        resolve();
+      }
+    }
 
     function stopReplay() {
+      const replay = state.replay;
 
-        replayStopped = true;
-        replayPaused = false;
+      replay.stopped = true;
+      replay.playing = false;
+      replay.paused = false;
+      replay.remainingMs = 0;
+      replay.runId += 1;
+
+      clearReplayTimer();
+      settleReplayWait();
+
+      $("replayStatus").textContent = "Replay stopped.";
+      $("replayProgressFill").style.width = "0%";
     }
 
+    function pauseReplay() {
+      const replay = state.replay;
 
-    document.getElementById("startReplay").onclick = startReplay;
+      if (!replay.playing || replay.paused) return;
 
-    document.getElementById("pauseReplay").onclick = () => {
-        replayPaused = true;
-        setStatus("Replay paused.");
-    };
+      replay.paused = true;
 
-    document.getElementById("resumeReplay").onclick = () => {
-        replayPaused = false;
-        setStatus("Replay resumed.");
-    };
+      if (replay.timer !== null) {
+        const elapsed = Date.now() - replay.waitStartedAt;
 
-    document.getElementById("stopReplay").onclick = () => {
-        stopReplay();
-        setStatus("Replay stopped.");
-    };
+        replay.remainingMs = Math.max(
+          0,
+          replay.remainingMs - elapsed
+        );
 
+        clearReplayTimer();
+      }
 
-    // -------------------------------------------------
-    // DASHBOARD
-    // -------------------------------------------------
+      $("replayStatus").textContent =
+        `Paused at message ${Math.min(replay.index + 1, replay.messages.length)}.`;
+    }
 
-    async function loadStats() {
+    function resumeReplay() {
+      const replay = state.replay;
 
-        try {
+      if (!replay.playing || !replay.paused) return;
 
-            const stats = await api("/api/stats");
+      replay.paused = false;
 
-            document.getElementById("totalConversations").textContent =
-                stats.total_conversations;
+      $("replayStatus").textContent =
+        `Playing message ${Math.min(replay.index + 1, replay.messages.length)} of ${replay.messages.length}.`;
 
-            document.getElementById("totalMessages").textContent =
-                stats.total_messages;
+      settleReplayWait();
+    }
 
-            document.getElementById("successful").textContent =
-                stats.successful_responses;
+    function waitForReplayDelay(delayMs, runId) {
+      const replay = state.replay;
 
-            document.getElementById("latency").textContent =
-                stats.average_response_latency_ms + " ms";
+      return new Promise(resolve => {
+        replay.resolveWait = resolve;
+        replay.remainingMs = Math.max(0, delayMs);
 
-        } catch (err) {
-            setStatus(err.message);
+        function schedule() {
+          if (
+            replay.stopped ||
+            runId !== replay.runId ||
+            replay.paused
+          ) {
+            return;
+          }
+
+          const speed = getReplaySpeed();
+          const actualDelay = replay.remainingMs / speed;
+
+          replay.waitStartedAt = Date.now();
+
+          replay.timer = window.setTimeout(() => {
+            replay.timer = null;
+            replay.remainingMs = 0;
+
+            const done = replay.resolveWait;
+            replay.resolveWait = null;
+
+            if (done) done();
+          }, actualDelay);
         }
+
+        schedule();
+      });
     }
 
+    async function playReplay() {
+      const replay = state.replay;
 
-    document.getElementById("refreshStats").onclick = loadStats;
+      if (!replay.messages.length) {
+        showToast("Load a conversation replay first.", true);
+        return;
+      }
 
+      if (replay.playing && replay.paused) {
+        resumeReplay();
+        return;
+      }
 
-    function setStatus(message) {
-        document.getElementById("status").textContent = message;
-    }
+      if (replay.playing) return;
 
+      replay.stopped = false;
+      replay.paused = false;
+      replay.playing = true;
 
-    // -------------------------------------------------
-    // RESTORE SESSION
-    // -------------------------------------------------
+      const runId = ++replay.runId;
 
-    async function restoreSession() {
+      if (replay.index >= replay.messages.length) {
+        replay.index = 0;
+      }
 
-        if (!token) return;
+      $("replayStatus").textContent = "Starting replay...";
 
-        try {
+      try {
+        while (
+          replay.index < replay.messages.length &&
+          !replay.stopped &&
+          runId === replay.runId
+        ) {
+          if (replay.paused) {
+            await new Promise(resolve => {
+              replay.resolveWait = resolve;
+            });
+          }
 
-            await api("/api/auth/me");
-            showApp();
+          if (replay.stopped || runId !== replay.runId) break;
 
-        } catch (err) {
+          const currentIndex = replay.index;
+          const message = replay.messages[currentIndex];
 
-            logout();
+          highlightReplayMessage(currentIndex);
+
+          $("replayStatus").textContent =
+            `Playing message ${currentIndex + 1} of ${replay.messages.length}.`;
+
+          replay.index += 1;
+          updateReplayProgress();
+
+          if (replay.index >= replay.messages.length) {
+            break;
+          }
+
+          const nextMessage = replay.messages[replay.index];
+
+          // gap_ms is supplied by the backend for replay timing.
+          // Use a small fallback only when the field is missing.
+          const rawGap = nextMessage.gap_ms;
+
+          const gap = rawGap === undefined || rawGap === null
+            ? 1000
+            : Math.max(0, Number(rawGap) || 0);
+
+          await waitForReplayDelay(gap, runId);
         }
+
+        if (!replay.stopped && runId === replay.runId) {
+          replay.playing = false;
+          replay.paused = false;
+          replay.index = replay.messages.length;
+
+          updateReplayProgress();
+
+          $("replayStatus").textContent =
+            `Replay completed. ${replay.messages.length} messages displayed.`;
+        }
+
+      } catch (error) {
+        console.error("Replay error:", error);
+        showToast("Replay encountered an error.", true);
+
+      } finally {
+        if (runId === replay.runId) {
+          replay.playing = false;
+          replay.paused = false;
+          clearReplayTimer();
+          settleReplayWait();
+        }
+      }
     }
 
+    $("startReplayButton").addEventListener("click", playReplay);
+    $("pauseReplayButton").addEventListener("click", pauseReplay);
+    $("resumeReplayButton").addEventListener("click", resumeReplay);
+    $("stopReplayButton").addEventListener("click", stopReplay);
 
-    restoreSession();
 
-</script>
+    /* =========================================================
+       REPLAY SPEED CHANGE
+
+       If speed changes during a delay, reschedule the remaining
+       delay using the new speed.
+    ========================================================= */
+
+    $("replaySpeed").addEventListener("change", () => {
+      const replay = state.replay;
+
+      if (!replay.playing || replay.paused || replay.timer === null) {
+        return;
+      }
+
+      const elapsed = Date.now() - replay.waitStartedAt;
+
+      replay.remainingMs = Math.max(
+        0,
+        replay.remainingMs - elapsed * getReplaySpeed()
+      );
+
+      clearReplayTimer();
+
+      const resolve = replay.resolveWait;
+
+      if (!resolve) return;
+
+      // Rebuild the pending wait using the updated speed.
+      replay.resolveWait = null;
+
+      waitForReplayDelay(replay.remainingMs, replay.runId)
+        .then(resolve);
+    });
+
+
+    /* =========================================================
+       REFRESH
+    ========================================================= */
+
+    $("refreshButton").addEventListener("click", async () => {
+      $("refreshButton").disabled = true;
+
+      try {
+        await Promise.allSettled([
+          loadConversations(),
+          loadDashboard(),
+          loadHealth()
+        ]);
+
+        if (state.currentPage === "history") {
+          await loadHistory();
+        }
+
+        if (state.activeConversationId &&
+            state.currentPage === "chat") {
+          await loadConversationMessages(state.activeConversationId);
+        }
+
+        showToast("Data refreshed.");
+
+      } catch (error) {
+        showToast(error.message, true);
+
+      } finally {
+        $("refreshButton").disabled = false;
+      }
+    });
+
+
+    /* =========================================================
+       START APPLICATION
+    ========================================================= */
+
+    document.addEventListener("DOMContentLoaded", () => {
+      if (state.token) {
+        checkExistingSession();
+      }
+    });
+
+  </script>
 
 </body>
 </html>
