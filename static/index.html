@@ -1,129 +1,848 @@
-<!doctype html>
+
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Gemini Response Recorder</title>
-  <style>
-    :root { color-scheme: dark; --bg:#0b1020; --panel:#141c30; --line:#293650; --muted:#9aa9c2; --accent:#8b9cff; }
-    * { box-sizing:border-box } body { margin:0; background:var(--bg); color:#edf2ff; font:15px system-ui, sans-serif; }
-    main { max-width:1000px; margin:36px auto; padding:0 18px; }
-    h1 { margin-bottom:5px } .muted { color:var(--muted) } .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin:22px 0; }
-    .card, section { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; }
-    .number { font-size:27px; font-weight:700; margin-top:6px } textarea,input,select { width:100%; padding:11px; color:#edf2ff; background:#0d1527; border:1px solid var(--line); border-radius:9px; }
-    textarea { min-height:100px; resize:vertical } button { background:var(--accent); color:#0b1020; border:0; padding:10px 16px; border-radius:9px; font-weight:700; cursor:pointer; margin-top:10px; }
-    button.secondary { background:#293650; color:#edf2ff } .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-    .item { border-top:1px solid var(--line); padding:14px 0; overflow-wrap:anywhere } pre { white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.5 system-ui; }
-    .pill { color:#b7c3ff; font-size:12px } #status { margin:10px 0; color:#a9c4ff } @media(max-width:600px){.row{grid-template-columns:1fr}}
-  </style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini Response Replay</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: #10131a;
+            color: #f1f5f9;
+            font-family: Arial, sans-serif;
+        }
+
+        button, input, textarea, select {
+            font: inherit;
+        }
+
+        button {
+            cursor: pointer;
+            border: 0;
+            border-radius: 7px;
+            padding: 10px 14px;
+            background: #6366f1;
+            color: white;
+        }
+
+        button:hover {
+            opacity: .88;
+        }
+
+        button:disabled {
+            opacity: .5;
+            cursor: not-allowed;
+        }
+
+        input, textarea, select {
+            width: 100%;
+            padding: 12px;
+            color: white;
+            background: #202633;
+            border: 1px solid #394354;
+            border-radius: 7px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        #loginScreen {
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .login-card {
+            width: 100%;
+            max-width: 380px;
+            background: #191f2b;
+            padding: 30px;
+            border-radius: 12px;
+        }
+
+        .login-card h1 {
+            margin-top: 0;
+        }
+
+        #app {
+            min-height: 100vh;
+            display: grid;
+            grid-template-columns: 270px 1fr;
+        }
+
+        aside {
+            background: #171c26;
+            padding: 18px;
+            border-right: 1px solid #303949;
+            overflow-y: auto;
+        }
+
+        main {
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        header {
+            padding: 16px 22px;
+            border-bottom: 1px solid #303949;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+
+        #dashboard {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+            padding: 15px 22px;
+        }
+
+        .stat {
+            background: #1b2230;
+            padding: 13px;
+            border-radius: 9px;
+        }
+
+        .stat strong {
+            display: block;
+            font-size: 22px;
+            margin-top: 7px;
+        }
+
+        #messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+        }
+
+        .message {
+            max-width: 850px;
+            margin: 12px auto;
+            padding: 14px;
+            border-radius: 9px;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .user {
+            background: #273654;
+        }
+
+        .assistant {
+            background: #202a32;
+        }
+
+        .failed {
+            border: 1px solid #dc6868;
+        }
+
+        .message-meta {
+            color: #aab4c3;
+            font-size: 12px;
+            margin-top: 9px;
+        }
+
+        #composer {
+            display: flex;
+            gap: 10px;
+            padding: 15px 20px;
+            border-top: 1px solid #303949;
+        }
+
+        #prompt {
+            resize: vertical;
+            min-height: 48px;
+            max-height: 180px;
+        }
+
+        #conversationList {
+            margin-top: 15px;
+        }
+
+        .conversation-item {
+            display: block;
+            width: 100%;
+            text-align: left;
+            background: #242c3a;
+            margin: 7px 0;
+            overflow-wrap: anywhere;
+        }
+
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 12px 20px;
+            border-bottom: 1px solid #303949;
+        }
+
+        .toolbar select {
+            width: 110px;
+        }
+
+        #status {
+            padding: 8px 20px;
+            color: #aab4c3;
+            font-size: 13px;
+        }
+
+        .muted {
+            color: #aab4c3;
+            font-size: 13px;
+        }
+
+        @media (max-width: 760px) {
+            #app {
+                grid-template-columns: 1fr;
+            }
+
+            aside {
+                max-height: 230px;
+            }
+
+            main {
+                height: calc(100vh - 230px);
+            }
+
+            #dashboard {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            header {
+                flex-wrap: wrap;
+            }
+        }
+    </style>
 </head>
+
 <body>
-<main>
-  <h1>Gemini Response Recorder</h1>
-  <div class="muted">Generate responses, persist them in PostgreSQL, and replay history by its original timestamps.</div>
-  <div class="grid">
-    <div class="card"><div class="muted">Total requests</div><div class="number" id="total">—</div></div>
-    <div class="card"><div class="muted">Completed</div><div class="number" id="completed">—</div></div>
-    <div class="card"><div class="muted">Failed</div><div class="number" id="failed">—</div></div>
-    <div class="card"><div class="muted">Average latency</div><div class="number" id="latency">—</div></div>
-  </div>
-  <section>
-    <h2>Ask Gemini</h2>
-    <textarea id="prompt" placeholder="Ask a question..."></textarea>
-    <button onclick="ask()">Generate & record response</button>
-    <div id="status"></div><div id="latest"></div>
-  </section>
-  <section style="margin-top:16px">
-    <h2>History & replay</h2>
-    <div class="row">
-      <label class="muted">From (your local time)<input id="from" type="datetime-local"></label>
-      <label class="muted">To (your local time)<input id="to" type="datetime-local"></label>
+
+<section id="loginScreen">
+    <div class="login-card">
+        <h1>Gemini AI</h1>
+        <p class="muted">Enter your application password to continue.</p>
+
+        <form id="loginForm">
+            <input
+                id="password"
+                type="password"
+                placeholder="Application password"
+                required
+                autocomplete="current-password"
+            >
+            <br><br>
+            <button type="submit" style="width:100%">
+                Unlock Application
+            </button>
+        </form>
+
+        <p id="loginError" class="muted"></p>
     </div>
-    <div class="row">
-      <label class="muted">Replay speed<select id="speed"><option value="1">1x — original gaps</option><option value="2">2x</option><option value="5">5x</option><option value="100">Instant</option></select></label>
-      <div><button class="secondary" onclick="loadHistory()">Load history</button> <button onclick="replay()">Prepare replay</button> <button class="secondary" onclick="startPlayback()">Start playback</button> <button class="secondary" onclick="stopPlayback()">Stop</button></div>
-    </div>
-    <div class="muted" id="replayNote" style="margin-top:10px"></div>
-    <div id="history"></div>
-  </section>
-</main>
+</section>
+
+
+<section id="app" class="hidden">
+
+    <aside>
+        <h2>Gemini Replay</h2>
+
+        <button id="newChat" style="width:100%">
+            + New Conversation
+        </button>
+
+        <h3>Conversations</h3>
+        <div id="conversationList"></div>
+
+        <hr>
+
+        <button id="refreshStats" style="width:100%">
+            Refresh Dashboard
+        </button>
+
+        <br><br>
+
+        <button id="logout" style="width:100%;background:#9b4242">
+            Logout
+        </button>
+    </aside>
+
+
+    <main>
+
+        <header>
+            <div>
+                <h2 style="margin:0">AI Workspace</h2>
+                <span class="muted" id="activeTitle">New Conversation</span>
+            </div>
+
+            <span class="muted">JWT Protected Session</span>
+        </header>
+
+
+        <section id="dashboard">
+
+            <div class="stat">
+                Conversations
+                <strong id="totalConversations">0</strong>
+            </div>
+
+            <div class="stat">
+                Messages
+                <strong id="totalMessages">0</strong>
+            </div>
+
+            <div class="stat">
+                Successful
+                <strong id="successful">0</strong>
+            </div>
+
+            <div class="stat">
+                Average Latency
+                <strong id="latency">0 ms</strong>
+            </div>
+
+        </section>
+
+
+        <section class="toolbar">
+            <button id="loadHistory">Load Messages</button>
+            <button id="startReplay">Replay Conversation</button>
+            <button id="pauseReplay">Pause</button>
+            <button id="resumeReplay">Resume</button>
+            <button id="stopReplay">Stop</button>
+
+            <select id="speed">
+                <option value="0.5">0.5x</option>
+                <option value="1" selected>1x</option>
+                <option value="2">2x</option>
+                <option value="5">5x</option>
+                <option value="10">10x</option>
+            </select>
+        </section>
+
+
+        <div id="status">Ready.</div>
+
+        <section id="messages"></section>
+
+
+        <form id="composer">
+            <textarea
+                id="prompt"
+                placeholder="Ask Gemini something..."
+                required
+            ></textarea>
+
+            <button id="sendButton" type="submit">
+                Send
+            </button>
+        </form>
+
+    </main>
+</section>
+
+
 <script>
-const $ = id => document.getElementById(id);
-let replayItems = []; let playbackToken = 0;
-async function api(url, options={}) {
-  const r = await fetch(url, options); const data = await r.json();
-  if (!r.ok) throw new Error(data.detail || "Request failed"); return data;
-}
-function queryRange(path) {
-  const f=$("from").value, t=$("to").value;
-  const p=new URLSearchParams();
-  if(f) p.set("from",new Date(f).toISOString());
-  if(t) p.set("to",new Date(t).toISOString());
-  return path+"?"+p.toString();
-}
-async function stats(){
-  try { const s=await api("/api/stats"); $("total").textContent=s.total_requests; $("completed").textContent=s.completed;
-    $("failed").textContent=s.failed; $("latency").textContent=s.average_latency_ms==null?"—":s.average_latency_ms+" ms"; }
-  catch(e){ $("status").textContent=e.message; }
-}
-async function ask(){
-  $("status").textContent="Generating…"; $("latest").innerHTML="";
-  try { const x=await api("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:$("prompt").value})});
-    $("status").textContent=`Saved as record #${x.id} · ${x.latency_ms} ms · ${x.requested_at}`;
-    $("latest").innerHTML=`<div class="item"><div class="pill">${x.model} · ${x.status}</div><h3>Response</h3><pre></pre></div>`;
-    $("latest").querySelector("pre").textContent=x.response || ""; await stats(); await loadHistory();
-  } catch(e){ $("status").textContent=e.message; await stats(); }
-}
-function render(items){
-  $("history").innerHTML="";
-  if(!items.length){ $("history").textContent="No records found for this range."; return; }
-  for(const x of items){
-    const d=document.createElement("div"); d.className="item";
-    const meta=document.createElement("div"); meta.className="pill";
-    meta.textContent=`#${x.id} · ${x.status} · ${x.model} · ${x.requested_at} · ${x.latency_ms ?? "—"} ms`;
-    const q=document.createElement("pre"); q.textContent="PROMPT\n"+x.prompt;
-    const a=document.createElement("pre"); a.textContent="RESPONSE\n"+(x.response || x.error_message || "(no response)");
-    d.append(meta,q,a); $("history").append(d);
-  }
-}
-async function loadHistory(){
-  try { const x=await api(queryRange("/api/history")+"&limit=200"); render(x.items); }
-  catch(e){ $("history").textContent=e.message; }
-}
-function stopPlayback(){ playbackToken++; $("replayNote").textContent="Playback stopped."; }
-function wait(ms){ return new Promise(resolve=>setTimeout(resolve,ms)); }
-async function startPlayback(){
-  if(!replayItems.length){ $("replayNote").textContent="Prepare a replay range first."; return; }
-  const token=++playbackToken;
-  $("replayNote").textContent="Playback started…";
-  for(let i=0;i<replayItems.length;i++){
-    const item=replayItems[i];
-    if(token!==playbackToken) return;
-    const delay=Math.min(item.replay_delay_seconds*1000, 24*60*60*1000);
-    if(delay>0){ $("replayNote").textContent=`Waiting ${item.replay_delay_seconds}s for record ${i+1}/${replayItems.length}…`; await wait(delay); }
-    if(token!==playbackToken) return;
-    $("latest").innerHTML=`<div class="item"><div class="pill">REPLAY · ${i+1}/${replayItems.length} · ${item.requested_at} · ${item.model}</div><h3>Prompt</h3><pre></pre><h3>Stored response</h3><pre></pre></div>`;
-    const blocks=$("latest").querySelectorAll("pre");
-    blocks[0].textContent=item.prompt; blocks[1].textContent=item.response || item.error_message || "(no response stored)";
-  }
-  if(token===playbackToken) $("replayNote").textContent=`Playback complete. Replayed ${replayItems.length} stored records.`;
-}
-async function replay(){
-  if(!$("from").value || !$("to").value){ $("replayNote").textContent="Choose both a From and To date/time first."; return; }
-  try {
-    const p=new URLSearchParams({from:new Date($("from").value).toISOString(),to:new Date($("to").value).toISOString(),speed:$("speed").value});
-    const x=await api("/api/replay?"+p.toString()); replayItems=x.items; render(x.items);
-    $("replayNote").textContent=`Replay prepared: ${x.count} records in chronological order. Original gaps are divided by ${x.speed}x. Press Start playback to display each saved response at its replay time. No Gemini calls are made.`;
-    document.querySelectorAll("#history .item").forEach((el,i)=>{
-      const meta=el.querySelector(".pill"); if(meta && x.items[i]) meta.textContent += ` · replay delay ${x.items[i].replay_delay_seconds}s`;
-    });
-  } catch(e){ $("replayNote").textContent=e.message; }
-}
-(function init(){
-  const now=new Date(), earlier=new Date(now.getTime()-24*60*60*1000);
-  const local=v=>new Date(v.getTime()-v.getTimezoneOffset()*60000).toISOString().slice(0,16);
-  $("to").value=local(now); $("from").value=local(earlier); stats(); loadHistory();
-})();
+    const loginScreen = document.getElementById("loginScreen");
+    const app = document.getElementById("app");
+    const messagesBox = document.getElementById("messages");
+
+    let token = sessionStorage.getItem("access_token");
+    let activeConversation = null;
+
+    let replayPaused = false;
+    let replayStopped = false;
+
+
+    // -------------------------------------------------
+    // API HELPER
+    // -------------------------------------------------
+
+    async function api(path, options = {}) {
+
+        const headers = {
+            ...(options.headers || {})
+        };
+
+        if (token) {
+            headers["Authorization"] = `Bearer ${token}`;
+        }
+
+        if (options.body) {
+            headers["Content-Type"] = "application/json";
+        }
+
+        const response = await fetch(path, {
+            ...options,
+            headers
+        });
+
+        if (response.status === 401) {
+            logout();
+            throw new Error("Session expired. Please log in again.");
+        }
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            let message = result.detail || "Request failed.";
+
+            if (typeof message === "object") {
+                message = message.message || JSON.stringify(message);
+            }
+
+            throw new Error(message);
+        }
+
+        return result;
+    }
+
+
+    // -------------------------------------------------
+    // LOGIN
+    // -------------------------------------------------
+
+    document.getElementById("loginForm").addEventListener(
+        "submit",
+        async (event) => {
+
+            event.preventDefault();
+
+            const password = document.getElementById("password").value;
+            const error = document.getElementById("loginError");
+
+            error.textContent = "Checking password...";
+
+            try {
+
+                const result = await api("/api/auth/login", {
+                    method: "POST",
+                    body: JSON.stringify({ password })
+                });
+
+                token = result.access_token;
+
+                sessionStorage.setItem("access_token", token);
+
+                document.getElementById("password").value = "";
+
+                showApp();
+
+            } catch (err) {
+                error.textContent = err.message;
+            }
+        }
+    );
+
+
+    function showApp() {
+
+        loginScreen.classList.add("hidden");
+        app.classList.remove("hidden");
+
+        loadConversations();
+        loadStats();
+    }
+
+
+    function logout() {
+
+        stopReplay();
+
+        token = null;
+        activeConversation = null;
+
+        sessionStorage.removeItem("access_token");
+
+        app.classList.add("hidden");
+        loginScreen.classList.remove("hidden");
+    }
+
+
+    document.getElementById("logout").onclick = logout;
+
+
+    // -------------------------------------------------
+    // CONVERSATIONS
+    // -------------------------------------------------
+
+    async function loadConversations() {
+
+        try {
+
+            const conversations = await api("/api/conversations");
+
+            const list = document.getElementById("conversationList");
+            list.replaceChildren();
+
+            conversations.forEach(item => {
+
+                const button = document.createElement("button");
+
+                button.className = "conversation-item";
+                button.textContent = item.title;
+
+                button.onclick = () => {
+                    activeConversation = item.id;
+                    document.getElementById("activeTitle").textContent =
+                        item.title;
+                    loadMessages();
+                };
+
+                list.appendChild(button);
+            });
+
+        } catch (err) {
+            setStatus(err.message);
+        }
+    }
+
+
+    document.getElementById("newChat").onclick = () => {
+
+        stopReplay();
+
+        activeConversation = null;
+        messagesBox.replaceChildren();
+
+        document.getElementById("activeTitle").textContent =
+            "New Conversation";
+
+        setStatus("New conversation ready.");
+    };
+
+
+    // -------------------------------------------------
+    // CHAT
+    // -------------------------------------------------
+
+    document.getElementById("composer").addEventListener(
+        "submit",
+        async (event) => {
+
+            event.preventDefault();
+
+            const promptBox = document.getElementById("prompt");
+            const sendButton = document.getElementById("sendButton");
+
+            const prompt = promptBox.value.trim();
+
+            if (!prompt) return;
+
+            stopReplay();
+
+            sendButton.disabled = true;
+            setStatus("Waiting for Gemini...");
+
+            try {
+
+                const result = await api("/api/chat", {
+                    method: "POST",
+                    body: JSON.stringify({
+                        prompt,
+                        conversation_id: activeConversation
+                    })
+                });
+
+                activeConversation = result.conversation_id;
+
+                appendMessage({
+                    role: "user",
+                    content: result.prompt
+                });
+
+                appendMessage({
+                    role: "assistant",
+                    content: result.response,
+                    model: result.model,
+                    latency_ms: result.latency_ms
+                });
+
+                promptBox.value = "";
+
+                document.getElementById("activeTitle").textContent =
+                    "Conversation #" + activeConversation;
+
+                setStatus(
+                    `Response received in ${result.latency_ms} ms.`
+                );
+
+                loadConversations();
+                loadStats();
+
+            } catch (err) {
+
+                setStatus(err.message);
+
+            } finally {
+
+                sendButton.disabled = false;
+            }
+        }
+    );
+
+
+    // -------------------------------------------------
+    // MESSAGE DISPLAY
+    // -------------------------------------------------
+
+    function appendMessage(message) {
+
+        const element = document.createElement("div");
+
+        element.className =
+            "message " + message.role +
+            (message.status === "failed" ? " failed" : "");
+
+        const content = document.createElement("div");
+
+        content.textContent =
+            message.content ||
+            message.error_message ||
+            "No content available.";
+
+        element.appendChild(content);
+
+        const meta = document.createElement("div");
+
+        meta.className = "message-meta";
+
+        meta.textContent = [
+            message.role,
+            message.model || "",
+            message.latency_ms != null
+                ? `${message.latency_ms} ms`
+                : ""
+        ].filter(Boolean).join(" • ");
+
+        element.appendChild(meta);
+
+        messagesBox.appendChild(element);
+
+        messagesBox.scrollTop = messagesBox.scrollHeight;
+    }
+
+
+    async function loadMessages() {
+
+        if (!activeConversation) {
+            setStatus("Create or select a conversation first.");
+            return;
+        }
+
+        try {
+
+            const messages = await api(
+                `/api/conversations/${activeConversation}/messages`
+            );
+
+            messagesBox.replaceChildren();
+
+            messages.forEach(appendMessage);
+
+            setStatus("Conversation loaded.");
+
+        } catch (err) {
+            setStatus(err.message);
+        }
+    }
+
+
+    document.getElementById("loadHistory").onclick = loadMessages;
+
+
+    // -------------------------------------------------
+    // CHRONOLOGICAL REPLAY
+    // -------------------------------------------------
+
+    function sleep(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+
+    async function waitWhilePaused() {
+
+        while (replayPaused && !replayStopped) {
+            await sleep(100);
+        }
+    }
+
+
+    async function replayWait(ms) {
+
+        const started = Date.now();
+        let elapsed = 0;
+
+        while (elapsed < ms && !replayStopped) {
+
+            await waitWhilePaused();
+
+            if (replayStopped) return;
+
+            await sleep(Math.min(100, ms - elapsed));
+
+            if (!replayPaused) {
+                elapsed = Date.now() - started;
+            }
+        }
+    }
+
+
+    async function startReplay() {
+
+        if (!activeConversation) {
+            setStatus("Select a conversation to replay.");
+            return;
+        }
+
+        stopReplay();
+
+        replayStopped = false;
+        replayPaused = false;
+
+        try {
+
+            const data = await api(
+                `/api/replay/${activeConversation}`
+            );
+
+            const speed = Number(
+                document.getElementById("speed").value
+            );
+
+            messagesBox.replaceChildren();
+
+            setStatus(
+                `Replaying ${data.total_messages} messages...`
+            );
+
+            for (const message of data.messages) {
+
+                if (replayStopped) break;
+
+                await waitWhilePaused();
+
+                if (replayStopped) break;
+
+                const delay = Math.min(
+                    message.gap_ms / speed,
+                    60000
+                );
+
+                await replayWait(delay);
+
+                if (replayStopped) break;
+
+                appendMessage(message);
+            }
+
+            if (!replayStopped) {
+                setStatus("Replay completed.");
+            }
+
+        } catch (err) {
+            setStatus(err.message);
+        }
+    }
+
+
+    function stopReplay() {
+
+        replayStopped = true;
+        replayPaused = false;
+    }
+
+
+    document.getElementById("startReplay").onclick = startReplay;
+
+    document.getElementById("pauseReplay").onclick = () => {
+        replayPaused = true;
+        setStatus("Replay paused.");
+    };
+
+    document.getElementById("resumeReplay").onclick = () => {
+        replayPaused = false;
+        setStatus("Replay resumed.");
+    };
+
+    document.getElementById("stopReplay").onclick = () => {
+        stopReplay();
+        setStatus("Replay stopped.");
+    };
+
+
+    // -------------------------------------------------
+    // DASHBOARD
+    // -------------------------------------------------
+
+    async function loadStats() {
+
+        try {
+
+            const stats = await api("/api/stats");
+
+            document.getElementById("totalConversations").textContent =
+                stats.total_conversations;
+
+            document.getElementById("totalMessages").textContent =
+                stats.total_messages;
+
+            document.getElementById("successful").textContent =
+                stats.successful_responses;
+
+            document.getElementById("latency").textContent =
+                stats.average_response_latency_ms + " ms";
+
+        } catch (err) {
+            setStatus(err.message);
+        }
+    }
+
+
+    document.getElementById("refreshStats").onclick = loadStats;
+
+
+    function setStatus(message) {
+        document.getElementById("status").textContent = message;
+    }
+
+
+    // -------------------------------------------------
+    // RESTORE SESSION
+    // -------------------------------------------------
+
+    async function restoreSession() {
+
+        if (!token) return;
+
+        try {
+
+            await api("/api/auth/me");
+            showApp();
+
+        } catch (err) {
+
+            logout();
+        }
+    }
+
+
+    restoreSession();
+
 </script>
+
 </body>
 </html>
