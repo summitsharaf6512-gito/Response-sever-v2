@@ -236,7 +236,7 @@ class Message(Base):
 
     conversation_id = Column(
         Integer,
-        ForeignKey("conversations.id", ondelete="CASCADE"),
+        ForeignKey("replay_conversations.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
@@ -286,7 +286,7 @@ class Message(Base):
 
 
 Index(
-    "idx_messages_conversation_created",
+    "idx_replay_messages_conversation_created",
     Message.conversation_id,
     Message.created_at,
     Message.id,
