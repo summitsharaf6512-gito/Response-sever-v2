@@ -397,17 +397,31 @@
 
         const result = await response.json();
 
-        if (!response.ok) {
-            let message = result.detail || "Request failed.";
+      const responseText = await response.text();
 
-            if (typeof message === "object") {
-                message = message.message || JSON.stringify(message);
-            }
+let result;
 
-            throw new Error(message);
-        }
+try {
+    result = JSON.parse(responseText);
+} catch (error) {
+    console.error("Non-JSON server response:", responseText);
 
-        return result;
+    throw new Error(
+        `Server returned an invalid response. HTTP ${response.status}. Check Render logs.`
+    );
+}
+
+if (!response.ok) {
+    let message = result.detail || "Request failed.";
+
+    if (typeof message === "object") {
+        message = message.message || JSON.stringify(message);
+    }
+
+    throw new Error(message);
+}
+
+return result;
     }
 
 
